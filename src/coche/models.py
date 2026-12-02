@@ -158,3 +158,82 @@ def new_task_payload(
     if steps:
         payload["checklistItems"] = [{"displayName": step} for step in steps]
     return payload
+
+
+# --- local time zone ----------------------------------------------------------------------------------
+
+
+def local_zone() -> ZoneInfo:
+    """The user's IANA zone (needed for DST-correct due dates), from $TZ or /etc/localtime."""
+    import os
+    from pathlib import Path
+
+    candidates = [os.environ.get("TZ", "").lstrip(":")]
+    try:
+        target = str(Path("/etc/localtime").resolve())
+        if "zoneinfo/" in target:
+            candidates.append(target.split("zoneinfo/", 1)[1])
+    except OSError:
+        pass
+    for name in candidates:
+        if name:
+            try:
+                return ZoneInfo(name)
+            except (ZoneInfoNotFoundError, ValueError):
+                continue
+    return ZoneInfo("UTC")
+
+
+# --- simple recurrences -------------------------------------------------------------------------------
+
+REPEAT_KINDS = ("none", "daily", "weekly", "monthly", "yearly")
+_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
+                "october", "november", "december")
+
+
+def make_recurrence(kind: str, start: date) -> dict[str, Any] | None:
+    """Graph ``patternedRecurrence`` for the simple choices the UI offers, anchored on ``start``."""
+    if kind == "none":
+        return None
+    patterns: dict[str, dict[str, Any]] = {
+        "daily": {"type": "daily", "interval": 1},
+        "weekly": {"type": "weekly", "interval": 1, "daysOfWeek": [_DAYS[start.weekday()]], "firstDayOfWeek": "monday"},
+        "monthly": {"type": "absoluteMonthly", "interval": 1, "dayOfMonth": start.day},
+        "yearly": {"type": "absoluteYearly", "interval": 1, "dayOfMonth": start.day, "month": start.month},
+    }
+    if kind not in patterns:
+        raise ValueError(f"unknown repeat kind {kind!r}")
+    return {"pattern": patterns[kind], "range": {"type": "noEnd", "startDate": start.isoformat()}}
+
+
+def recurrence_kind(recurrence: dict[str, Any] | None) -> str:
+    """Map a Graph recurrence back to a simple choice, or ``"custom"`` when the UI cannot edit it."""
+    if not recurrence:
+        return "none"
+    pattern = recurrence.get("pattern") or {}
+    if pattern.get("interval", 1) != 1:
+        return "custom"
+    kind = pattern.get("type")
+    if kind == "daily":
+        return "daily"
+    if kind == "weekly" and len(pattern.get("daysOfWeek") or []) == 1:
+        return "weekly"
+    if kind == "absoluteMonthly":
+        return "monthly"
+    if kind == "absoluteYearly":
+        return "yearly"
+    return "custom"
+
+
+def due_payload(day: date | None, zone: ZoneInfo) -> dict[str, Any]:
+    """PATCH body setting (or clearing) the due date: local midnight, sent in UTC like the official apps do."""
+    if day is None:
+        return {"dueDateTime": None}
+    return {"dueDateTime": format_graph_datetime(datetime(day.year, day.month, day.day, tzinfo=zone))}
+
+
+def reminder_payload(moment: datetime | None) -> dict[str, Any]:
+    if moment is None:
+        return {"isReminderOn": False, "reminderDateTime": None}
+    return {"isReminderOn": True, "reminderDateTime": format_graph_datetime(moment)}

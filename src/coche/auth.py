@@ -5,11 +5,41 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 import msal
 
 SCOPES = ["Tasks.ReadWrite", "User.Read"]  # offline_access is added by MSAL
-DEFAULT_AUTHORITY = "https://login.microsoftonline.com/common"
+# Public client registered for personal Microsoft accounts only (02/12/2026): not a secret, meant to ship in the app.
+DEFAULT_CLIENT_ID = "9126e163-9b9e-47fa-9e7d-630104378b44"
+DEFAULT_AUTHORITY = "https://login.microsoftonline.com/consumers"
+
+
+class TokenCacheBackend(Protocol):
+    def load(self) -> str | None: ...
+
+    def save(self, data: str) -> None: ...
+
+    def clear(self) -> None: ...
+
+
+class FileTokenCache:
+    """Token cache in a 0600 file (CLI probe)."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def load(self) -> str | None:
+        return self.path.read_text() if self.path.exists() else None
+
+    def save(self, data: str) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(data)
+
+    def clear(self) -> None:
+        self.path.unlink(missing_ok=True)
 
 
 class NotSignedIn(Exception):
@@ -31,21 +61,20 @@ def data_dir() -> Path:
 
 
 def load_client_id() -> str:
-    """Client ID from ``COCHE_CLIENT_ID`` or ``~/.config/coche/client_id`` (until it is baked into the app)."""
+    """Client ID from ``COCHE_CLIENT_ID``, ``~/.config/coche/client_id``, or the one shipped with the app."""
     value = os.environ.get("COCHE_CLIENT_ID")
     if not value:
         path = config_dir() / "client_id"
         if path.exists():
             value = path.read_text().strip()
-    if not value:
-        raise AuthError("no client ID: set COCHE_CLIENT_ID or write it to ~/.config/coche/client_id")
-    return value
+    return value or DEFAULT_CLIENT_ID
 
 
 def load_authority() -> str:
     """Authority from ``COCHE_AUTHORITY`` or ``~/.config/coche/authority``.
 
-    An app registered for personal accounts only must use ``.../consumers``; ``.../common`` is refused (AADSTS9002346).
+    The shipped app is registered for personal accounts only, which requires ``.../consumers``
+    (``.../common`` is refused with AADSTS9002346).
     """
     value = os.environ.get("COCHE_AUTHORITY")
     if not value:
@@ -56,22 +85,25 @@ def load_authority() -> str:
 
 
 class Auth:
-    """Token cache stored in a 0600 file for the probe; the desktop app will move it to libsecret."""
+    """MSAL public client; the token cache lives in a file (probe) or in the GNOME keyring (desktop app)."""
 
-    def __init__(self, client_id: str, cache_path: Path, authority: str = DEFAULT_AUTHORITY) -> None:
-        self._cache_path = cache_path
+    def __init__(
+        self,
+        client_id: str,
+        cache: Path | TokenCacheBackend,
+        authority: str = DEFAULT_AUTHORITY,
+    ) -> None:
+        self._backend: TokenCacheBackend = FileTokenCache(cache) if isinstance(cache, Path) else cache
         self._cache = msal.SerializableTokenCache()
-        if cache_path.exists():
-            self._cache.deserialize(cache_path.read_text())
+        stored = self._backend.load()
+        if stored:
+            self._cache.deserialize(stored)
         self._app = msal.PublicClientApplication(client_id, authority=authority, token_cache=self._cache)
 
     def _save(self) -> None:
-        if not self._cache.has_state_changed:
-            return
-        self._cache_path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self._cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as handle:
-            handle.write(self._cache.serialize())
+        if self._cache.has_state_changed:
+            self._backend.save(self._cache.serialize())
+            self._cache.has_state_changed = False
 
     @staticmethod
     def _check(result: dict | None) -> dict:
@@ -114,4 +146,4 @@ class Auth:
     def sign_out(self) -> None:
         for account in self._app.get_accounts():
             self._app.remove_account(account)
-        self._save()
+        self._backend.clear()

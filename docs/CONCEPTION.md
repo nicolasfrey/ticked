@@ -67,7 +67,7 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
 
 1. Essai de faisabilité (CLI `coche-probe`) — **fait le 02/12/2026**
 2. Moteur de synchro (SQLite, hors ligne, delta) + tests — **fait le 02/12/2026** (voir ci-dessous)
-3. Interface GTK4/libadwaita
+3. Interface GTK4/libadwaita — **première version le 02/12/2026** (voir ci-dessous)
 4. Rappels en fond + notifications à actions
 5. Saisie rapide + langage naturel FR/EN
 6. Flatpak, CI GitHub Actions, Flathub, AUR, AppImage
@@ -90,3 +90,20 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
 - Vue « Aujourd'hui » : `Store.today()`.
 - Mesures sur le vrai compte : première synchro 8 listes / 766 tâches en 10,5 s, synchro suivante 0,7 s.
 - Tests : faux serveur en mémoire (`tests/fake_server.py`) qui reproduit ces comportements ; 30 tests.
+
+## Interface (étape 3, 02/12/2026)
+
+- Lancement en développement : `.venv` du projet créée avec `--system-site-packages` (GTK 4.22, libadwaita 1.9,
+  PyGObject, libsecret du système) + `msal` et `httpx` seulement ; `PYTHONPATH=src .venv/bin/python -m coche`.
+  Choix de nfrey (02/12) plutôt qu'un Flatpak de dev (runtime ~1-2 Go) ou Docker + Wayland (thème, trousseau,
+  navigateur absents). Les tests unitaires restent dans Docker.
+- `ui/app.py` (Adw.Application `io.github.nicolasfrey.Coche`), `ui/window.py` (NavigationSplitView listes | tâches,
+  OverlaySplitView pour le détail, point de rupture à 760sp), `ui/detail.py`, `ui/rows.py`, `ui/sync_controller.py`
+  (synchro dans un fil : démarrage, 1,5 s après une modification, toutes les 2 min ; Ctrl+R / F5).
+- Jetons dans le trousseau GNOME (`secretcache.py`, schéma `io.github.nicolasfrey.Coche.TokenCache`) ; le cache
+  fichier du CLI d'essai est importé une fois. Client ID et autorité `/consumers` désormais inscrits dans le code.
+- Ajouter depuis « Aujourd'hui » : liste par défaut, échéance aujourd'hui. Répétitions simples éditables ; une
+  répétition complexe (créée ailleurs) est affichée « personnalisée » et non modifiable.
+- Retirer échéance, rappel, répétition par `null` : accepté par Graph (vérifié le 02/12), même échéance + répétition
+  ensemble ; l'interface retire la répétition quand on retire l'échéance.
+- Textes de l'interface en anglais, marqués pour gettext : traduction française à l'étape 6 (msgfmt absent du poste).

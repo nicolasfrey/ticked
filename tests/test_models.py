@@ -88,3 +88,38 @@ def test_local_due_date_handles_both_storage_forms(stored):
 def test_local_due_date_summer_time():
     due = parse_graph_datetime({"dateTime": "2026-07-14T22:00:00.0000000", "timeZone": "UTC"})
     assert local_due_date(due, PARIS).isoformat() == "2026-07-15"
+
+
+from datetime import date
+
+from coche.models import due_payload, make_recurrence, recurrence_kind, reminder_payload
+
+
+@pytest.mark.parametrize("kind", ["daily", "weekly", "monthly", "yearly"])
+def test_recurrence_round_trip(kind):
+    rec = make_recurrence(kind, date(2026, 12, 3))  # a Thursday
+    assert recurrence_kind(rec) == kind
+    assert rec["range"]["startDate"] == "2026-12-03"
+
+
+def test_weekly_uses_start_weekday():
+    assert make_recurrence("weekly", date(2026, 12, 3))["pattern"]["daysOfWeek"] == ["thursday"]
+
+
+def test_recurrence_custom_and_none():
+    assert make_recurrence("none", date(2026, 12, 3)) is None
+    assert recurrence_kind(None) == "none"
+    assert recurrence_kind({"pattern": {"type": "weekly", "interval": 2, "daysOfWeek": ["monday"]}}) == "custom"
+    assert recurrence_kind({"pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["monday", "friday"]}}) == "custom"
+    assert recurrence_kind({"pattern": {"type": "relativeMonthly", "interval": 1}}) == "custom"
+
+
+def test_due_payload_is_local_midnight_in_utc():
+    assert due_payload(date(2026, 12, 3), PARIS)["dueDateTime"]["dateTime"] == "2026-12-02T23:00:00.0000000"
+    assert due_payload(None, PARIS) == {"dueDateTime": None}
+
+
+def test_reminder_payload():
+    on = reminder_payload(datetime(2026, 12, 3, 9, 0, tzinfo=PARIS))
+    assert on["isReminderOn"] is True and on["reminderDateTime"]["dateTime"].startswith("2026-12-03T08:00")
+    assert reminder_payload(None) == {"isReminderOn": False, "reminderDateTime": None}

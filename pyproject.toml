@@ -20,6 +20,9 @@ test = ["pytest>=8"]
 [project.scripts]
 coche-probe = "coche.probe:main"
 
+[project.gui-scripts]
+coche = "coche.ui.app:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
