@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from .graph import GraphClient, GraphError
+from .models import TodoList
 from .store import OutboxEntry, Store, is_local, new_local_id
 
 MAX_ATTEMPTS = 3
@@ -122,6 +123,26 @@ class SyncEngine:
         if list_id is None:
             raise KeyError(f"unknown task {task_id}")
         return list_id
+
+    # --- lists (online only in v1: they are rare and need the server id at once) ---------------------------
+
+    def create_list(self, name: str) -> TodoList:
+        todo_list = self.client.create_list(name)
+        self.store.upsert_list(todo_list, position=len(self.store.lists()))
+        return todo_list
+
+    def rename_list(self, list_id: str, name: str) -> None:
+        todo_list = self.client.rename_list(list_id, name)
+        positions = [item.id for item in self.store.lists()]
+        self.store.upsert_list(todo_list, positions.index(list_id) if list_id in positions else 0)
+
+    def delete_list(self, list_id: str) -> None:
+        try:
+            self.client.delete_list(list_id)
+        except GraphError as exc:
+            if exc.status != 404:
+                raise
+        self.store.delete_list(list_id)
 
     # --- synchronisation ------------------------------------------------------------------------------
 

@@ -1,0 +1,84 @@
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from coche.when import due_presets, parse_quick_add, reminder_presets, this_weekend
+
+PARIS = ZoneInfo("Europe/Paris")
+WED = datetime(2026, 12, 2, 11, 20, tzinfo=PARIS)  # a Wednesday
+LISTS = {"L1": "Tâches", "L2": "Courses", "L3": "StanConseil"}
+
+
+def at(day, hour, minute=0):
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=PARIS)
+
+
+@pytest.mark.parametrize(
+    "text, title, due, reminder",
+    [
+        ("Appeler le plombier", "Appeler le plombier", None, None),
+        ("Appeler le plombier demain", "Appeler le plombier", date(2026, 12, 3), None),
+        ("Appeler le plombier demain 9h", "Appeler le plombier", date(2026, 12, 3), at(date(2026, 12, 3), 9)),
+        ("Appeler demain à 14h30", "Appeler", date(2026, 12, 3), at(date(2026, 12, 3), 14, 30)),
+        ("Sortir le chien 18:15", "Sortir le chien", None, at(date(2026, 12, 2), 18, 15)),
+        ("Café 9h", "Café", None, at(date(2026, 12, 3), 9)),  # 9h already passed: tomorrow
+        ("Rappeler Paul dans 2h", "Rappeler Paul", None, datetime(2026, 12, 2, 13, 20, tzinfo=PARIS)),
+        ("Pain dans 30 min", "Pain", None, datetime(2026, 12, 2, 11, 50, tzinfo=PARIS)),
+        ("Sortir les poubelles ce soir", "Sortir les poubelles", None, at(date(2026, 12, 2), 18)),
+        ("Footing demain matin", "Footing", date(2026, 12, 3), at(date(2026, 12, 3), 9)),
+        ("Rangement ce week-end", "Rangement", date(2026, 12, 5), None),
+        ("Bilan semaine prochaine", "Bilan", date(2026, 12, 7), None),
+        ("Réunion lundi 10h", "Réunion", date(2026, 12, 7), at(date(2026, 12, 7), 10)),
+        ("Réunion mercredi", "Réunion", date(2026, 12, 9), None),  # today is Wednesday: next week's
+        ("Anniversaire 15/01", "Anniversaire", date(2027, 1, 15), None),
+        ("Facture le 20", "Facture", date(2026, 12, 20), None),
+        ("Facture le 1", "Facture", date(2027, 1, 1), None),
+        ("Call tomorrow at 3pm", "Call", date(2026, 12, 3), at(date(2026, 12, 3), 15)),
+        ("Lire 2 chapitres", "Lire 2 chapitres", None, None),
+    ],
+)
+def test_parse_dates(text, title, due, reminder):
+    parsed = parse_quick_add(text, WED, LISTS)
+    assert (parsed.title, parsed.due, parsed.reminder) == (title, due, reminder)
+
+
+def test_important_and_list():
+    parsed = parse_quick_add("Lait #courses ! demain", WED, LISTS)
+    assert parsed.title == "Lait" and parsed.important and parsed.list_id == "L2"
+    assert parsed.due == date(2026, 12, 3)
+
+
+def test_list_prefix_accent_insensitive():
+    assert parse_quick_add("x #taches", WED, LISTS).list_id == "L1"
+    assert parse_quick_add("x #stan", WED, LISTS).list_id == "L3"
+
+
+def test_unknown_list_stays_in_title():
+    parsed = parse_quick_add("Tag #inconnu", WED, LISTS)
+    assert parsed.list_id is None and parsed.title == "Tag #inconnu"
+
+
+def test_triple_bang_is_important():
+    parsed = parse_quick_add("A tester !!!", WED, LISTS)
+    assert parsed.important and parsed.title == "A tester"
+
+
+def test_reminder_presets_wednesday_morning():
+    presets = dict(reminder_presets(WED))
+    assert presets["later"] == datetime(2026, 12, 2, 14, 0, tzinfo=PARIS)
+    assert presets["tonight"] == at(date(2026, 12, 2), 18)
+    assert presets["tomorrow"] == at(date(2026, 12, 3), 9)
+    assert presets["weekend"] == at(date(2026, 12, 5), 9)
+    assert presets["next-week"] == at(date(2026, 12, 7), 9)
+
+
+def test_reminder_presets_late_friday():
+    friday_night = datetime(2026, 12, 4, 22, 0, tzinfo=PARIS)
+    ids = [key for key, _ in reminder_presets(friday_night)]
+    assert ids == ["tomorrow", "next-week"]
+
+
+def test_due_presets_and_weekend():
+    assert dict(due_presets(date(2026, 12, 2)))["next-week"] == date(2026, 12, 7)
+    assert this_weekend(date(2026, 12, 5)) == date(2026, 12, 12)

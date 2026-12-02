@@ -182,3 +182,18 @@ def test_today_view(env):
     engine.sync()
     titles = [task.title for _, task in store.today(NOW, PARIS)]
     assert titles == ["overdue", "reminder today", "due today"]
+
+
+def test_list_create_rename_delete(env):
+    server, store, engine, list_id = env
+    engine.sync()
+    created = engine.create_list("Courses")
+    assert [item.name for item in store.lists()] == ["Tasks", "Courses"]
+    engine.rename_list(created.id, "Courses maison")
+    assert server.lists_[created.id] == "Courses maison" and store.list_name(created.id) == "Courses maison"
+    server.offline = True
+    engine.add_task(created.id, {"title": "lait"})
+    server.offline = False
+    engine.delete_list(created.id)
+    assert created.id not in server.lists_ and store.list_name(created.id) is None
+    assert not store.pending()  # queued changes for the deleted list are dropped

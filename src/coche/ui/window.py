@@ -1,16 +1,20 @@
-"""Main window: lists sidebar, task list, task detail."""
+"""Main window: lists sidebar, task list with quick add, task detail."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from gettext import gettext as _
+import threading
+from collections.abc import Callable
+from datetime import datetime
+from ..i18n import _
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from ..models import due_payload, local_zone
+from .. import settings
+from ..models import due_payload, local_zone, reminder_payload
 from ..sync import SyncEngine, SyncReport
+from ..when import parse_quick_add
 from .detail import TaskDetail
-from .rows import TODAY_ID, SidebarRow, TaskRow
+from .rows import TODAY_ID, SidebarRow, TaskRow, describe_day
 
 LIST_ICONS = {"defaultList": "view-list-symbolic", "flaggedEmails": "mail-mark-important-symbolic"}
 
@@ -21,10 +25,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.engine = engine
         self.store = engine.store
         self.zone = local_zone()
+        self.prefs = settings.load()
         self._on_edit = on_edit
+        self._on_sync_now = on_sync_now
         self._on_sign_in = on_sign_in
         self.current = TODAY_ID
         self._refreshing = False
+        self._install_actions()
 
         self.toasts = Adw.ToastOverlay()
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -34,7 +41,7 @@ class MainWindow(Adw.ApplicationWindow):
         # --- sign-in page
         sign_in = Adw.StatusPage(
             icon_name="object-select-symbolic",
-            title=_("Coche"),
+            title="Coche",
             description=_("Your Microsoft To Do tasks on Linux.\nSign in with your personal Microsoft account."),
         )
         self.sign_in_button = Gtk.Button(label=_("Sign in with Microsoft"), halign=Gtk.Align.CENTER)
@@ -51,56 +58,66 @@ class MainWindow(Adw.ApplicationWindow):
         self.sidebar_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.sidebar_list.add_css_class("navigation-sidebar")
         self.sidebar_list.connect("row-selected", self._on_list_selected)
-        sidebar_view = Adw.ToolbarView()
         sidebar_header = Adw.HeaderBar()
-        menu = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=self._menu())
-        sidebar_header.pack_end(menu)
+        new_list = Gtk.Button(icon_name="list-add-symbolic", tooltip_text=_("New list"))
+        new_list.connect("clicked", lambda _b: self._ask_name(_("New list"), "", _("Create"), self._create_list))
+        sidebar_header.pack_start(new_list)
+        sidebar_header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=self._main_menu(),
+                                               tooltip_text=_("Main menu")))
+        sidebar_view = Adw.ToolbarView()
         sidebar_view.add_top_bar(sidebar_header)
         sidebar_view.set_content(Gtk.ScrolledWindow(child=self.sidebar_list, vexpand=True))
         sidebar_page = Adw.NavigationPage(title=_("Lists"), child=sidebar_view)
 
         # --- task list
-        self.content_header = Adw.HeaderBar()
+        content_header = Adw.HeaderBar()
         self.sync_spinner = Adw.Spinner(visible=False)
         self.offline_icon = Gtk.Image(icon_name="network-offline-symbolic", visible=False,
                                       tooltip_text=_("Offline: changes will be sent later"))
         self.failed_button = Gtk.MenuButton(icon_name="dialog-warning-symbolic", visible=False,
                                             tooltip_text=_("Some changes were refused"))
         self.failed_button.add_css_class("flat")
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Sync now"))
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Sync now (Ctrl+R)"))
         refresh.connect("clicked", lambda _b: on_sync_now())
-        for widget in (refresh, self.sync_spinner, self.offline_icon, self.failed_button):
-            self.content_header.pack_end(widget)
+        self.list_menu = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self._list_menu(),
+                                        tooltip_text=_("List actions"))
+        for widget in (self.list_menu, refresh, self.sync_spinner, self.offline_icon, self.failed_button):
+            content_header.pack_end(widget)
 
-        self.new_task = Gtk.Entry(placeholder_text=_("Add a task"), hexpand=True,
-                                  primary_icon_name="list-add-symbolic", margin_start=12, margin_end=12,
-                                  margin_top=6, margin_bottom=6)
+        self.new_task = Gtk.Entry(placeholder_text=_("Add a task — e.g. “Call Paul tomorrow 9am #work !”"),
+                                  primary_icon_name="list-add-symbolic")
         self.new_task.connect("activate", self._add_task)
+        self.new_task.connect("changed", self._preview_task)
+        self.preview = Gtk.Label(xalign=0, margin_start=12, visible=False)
+        self.preview.add_css_class("dim-label")
+        self.preview.add_css_class("caption")
 
-        self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=12)
         self.task_list.add_css_class("boxed-list")
         self.task_list.connect("row-activated", self._on_task_activated)
-        self.task_list.set_placeholder(Adw.StatusPage(icon_name="object-select-symbolic", title=_("All done")))
-        self.done_expander = Gtk.Expander(label=_("Completed"), margin_top=12)
+        placeholder = Adw.StatusPage(icon_name="object-select-symbolic", title=_("Nothing to do"))
+        placeholder.add_css_class("compact")
+        self.task_list.set_placeholder(placeholder)
+        self.done_expander = Gtk.Expander(label=_("Completed"), margin_top=18)
         self.done_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=6)
         self.done_list.add_css_class("boxed-list")
         self.done_list.connect("row-activated", self._on_task_activated)
         self.done_expander.set_child(self.done_list)
         self.done_expander.connect("notify::expanded", lambda *_a: self._fill_done())
 
-        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=12, margin_end=12, margin_bottom=24)
-        column.append(self.task_list)
-        column.append(self.done_expander)
-        clamp = Adw.Clamp(child=column, maximum_size=900)
+        # one column, one width: the entry and the lists line up
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=12, margin_bottom=24,
+                         margin_start=12, margin_end=12)
+        for widget in (self.new_task, self.preview, self.task_list, self.done_expander):
+            column.append(widget)
         tasks_view = Adw.ToolbarView()
-        tasks_view.add_top_bar(self.content_header)
-        tasks_view.add_top_bar(self.new_task)
-        tasks_view.set_content(Gtk.ScrolledWindow(child=clamp, vexpand=True))
+        tasks_view.add_top_bar(content_header)
+        tasks_view.set_content(Gtk.ScrolledWindow(child=Adw.Clamp(child=column, maximum_size=860), vexpand=True))
 
         # --- detail, as an overlay sidebar on the end side
-        self.detail = TaskDetail(engine, self.zone, self._changed, self._close_detail)
+        self.detail = TaskDetail(engine, self.zone, self._changed, self._close_detail, self.toast_undo)
         self.detail_split = Adw.OverlaySplitView(sidebar_position=Gtk.PackType.END, show_sidebar=False,
-                                                 min_sidebar_width=340, max_sidebar_width=440)
+                                                 min_sidebar_width=360, max_sidebar_width=460)
         self.detail_split.set_content(tasks_view)
         self.detail_split.set_sidebar(self.detail)
         self.content_page = Adw.NavigationPage(title=_("Today"), child=self.detail_split)
@@ -113,16 +130,43 @@ class MainWindow(Adw.ApplicationWindow):
         narrow.add_setter(self.detail_split, "collapsed", True)
         self.add_breakpoint(narrow)
 
-    def _menu(self):
-        from gi.repository import Gio
+    # --- menus and actions ----------------------------------------------------------------------------
 
+    def _install_actions(self) -> None:
+        for name, handler in (("rename-list", self._rename_list_dialog), ("delete-list", self._delete_list_dialog)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda _a, _p, h=handler: h())
+            self.add_action(action)
+        show_flagged = Gio.SimpleAction.new_stateful(
+            "show-flagged", None, GLib.Variant.new_boolean(self.prefs.get("show_flagged_emails", False)))
+        show_flagged.connect("change-state", self._toggle_flagged)
+        self.add_action(show_flagged)
+
+    def _main_menu(self) -> Gio.Menu:
         menu = Gio.Menu()
-        menu.append(_("Sync now"), "app.sync")
-        menu.append(_("Sign out"), "app.sign-out")
-        menu.append(_("About Coche"), "app.about")
+        section = Gio.Menu()
+        section.append(_("Show flagged emails list"), "win.show-flagged")
+        menu.append_section(None, section)
+        section = Gio.Menu()
+        section.append(_("Sync now"), "app.sync")
+        section.append(_("Sign out"), "app.sign-out")
+        section.append(_("About Coche"), "app.about")
+        menu.append_section(None, section)
         return menu
 
-    # --- pages ----------------------------------------------------------------------------------------
+    def _list_menu(self) -> Gio.Menu:
+        menu = Gio.Menu()
+        menu.append(_("Rename list…"), "win.rename-list")
+        menu.append(_("Delete list…"), "win.delete-list")
+        return menu
+
+    def _toggle_flagged(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
+        action.set_state(value)
+        self.prefs["show_flagged_emails"] = value.get_boolean()
+        settings.save(self.prefs)
+        self.refresh()
+
+    # --- pages and feedback ---------------------------------------------------------------------------
 
     def show_sign_in(self, busy: bool = False) -> None:
         self.sign_in_button.set_sensitive(not busy)
@@ -136,7 +180,21 @@ class MainWindow(Adw.ApplicationWindow):
     def toast(self, text: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
 
-    # --- sync feedback --------------------------------------------------------------------------------
+    def toast_undo(self, text: str, undo: Callable[[], None], commit: Callable[[], None]) -> None:
+        toast = Adw.Toast(title=text, button_label=_("Undo"), timeout=5)
+        state = {"undone": False}
+
+        def on_undo(_toast: Adw.Toast) -> None:
+            state["undone"] = True
+            undo()
+
+        def on_dismissed(_toast: Adw.Toast) -> None:
+            if not state["undone"]:
+                commit()
+
+        toast.connect("button-clicked", on_undo)
+        toast.connect("dismissed", on_dismissed)
+        self.toasts.add_toast(toast)
 
     def sync_started(self) -> None:
         self.sync_spinner.set_visible(True)
@@ -156,6 +214,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     # --- refresh --------------------------------------------------------------------------------------
 
+    def _visible_lists(self):
+        show_flagged = self.prefs.get("show_flagged_emails", False)
+        return [item for item in self.store.lists() if show_flagged or item.wellknown_name != "flaggedEmails"]
+
     def refresh(self) -> None:
         self._refreshing = True
         try:
@@ -172,9 +234,9 @@ class MainWindow(Adw.ApplicationWindow):
         today_row = SidebarRow(TODAY_ID, _("Today"), "weather-clear-symbolic", len(self.store.today(now, self.zone)))
         self.sidebar_list.append(today_row)
         selected = today_row
-        for todo_list in self.store.lists():
-            row = SidebarRow(todo_list.id, todo_list.name, LIST_ICONS.get(todo_list.wellknown_name,
-                             "view-list-bullet-symbolic"), len(self.store.tasks(todo_list.id)))
+        for todo_list in self._visible_lists():
+            icon = LIST_ICONS.get(todo_list.wellknown_name, "view-list-bullet-symbolic")
+            row = SidebarRow(todo_list.id, todo_list.name, icon, len(self.store.tasks(todo_list.id)))
             self.sidebar_list.append(row)
             if todo_list.id == self.current:
                 selected = row
@@ -184,10 +246,17 @@ class MainWindow(Adw.ApplicationWindow):
     def _row(self, task, list_id, now, list_name=None) -> TaskRow:
         return TaskRow(task, list_id, self.zone, now, self._toggle_done, self._toggle_important, list_name)
 
+    def _current_wellknown(self) -> str:
+        return next((item.wellknown_name for item in self.store.lists() if item.id == self.current), "none")
+
     def _fill_tasks(self) -> None:
         now = datetime.now(self.zone)
         self.task_list.remove_all()
-        if self.current == TODAY_ID:
+        is_today = self.current == TODAY_ID
+        self.list_menu.set_visible(not is_today)
+        self.lookup_action("delete-list").set_enabled(self._current_wellknown() == "none")
+        self.lookup_action("rename-list").set_enabled(self._current_wellknown() == "none")
+        if is_today:
             self.content_page.set_title(_("Today"))
             for list_id, task in self.store.today(now, self.zone):
                 self.task_list.append(self._row(task, list_id, now, self.store.list_name(list_id)))
@@ -209,10 +278,10 @@ class MainWindow(Adw.ApplicationWindow):
             return
         done.sort(key=lambda task: task.completed or datetime.min.replace(tzinfo=self.zone), reverse=True)
         now = datetime.now(self.zone)
-        for task in done[:200]:  # the newest first; older ones are rarely useful
+        for task in done[:200]:  # newest first; older ones are rarely useful
             self.done_list.append(self._row(task, self.current, now))
 
-    # --- events ---------------------------------------------------------------------------------------
+    # --- task events ----------------------------------------------------------------------------------
 
     def _on_list_selected(self, _box: Gtk.ListBox, row: SidebarRow | None) -> None:
         if row is None or self._refreshing:
@@ -220,6 +289,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.current = row.item_id
         self._close_detail()
         self._fill_tasks()
+        self._preview_task(self.new_task)
         self.split.set_show_content(True)
 
     def _on_task_activated(self, _box: Gtk.ListBox, row: TaskRow) -> None:
@@ -247,26 +317,134 @@ class MainWindow(Adw.ApplicationWindow):
             self.engine.update_task(task_id, {"importance": "high" if important else "normal"})
             self._changed()
 
+    # --- quick add ------------------------------------------------------------------------------------
+
     def _default_list_id(self) -> str | None:
         lists = self.store.lists()
         default = next((item for item in lists if item.wellknown_name == "defaultList"), None)
-        return (default or (lists[0] if lists else None)).id if lists else None
+        return (default or lists[0]).id if lists else None
+
+    def _parse(self, text: str):
+        lists = {item.id: item.name for item in self.store.lists() if item.wellknown_name != "flaggedEmails"}
+        return parse_quick_add(text, datetime.now(self.zone), lists)
+
+    def _target(self, parsed) -> tuple[str | None, object]:
+        """Where the task goes, and its due date (adding from Today with no date means today)."""
+        due = parsed.due
+        if parsed.list_id:
+            list_id = parsed.list_id
+        elif self.current == TODAY_ID:
+            list_id = self._default_list_id()
+        else:
+            list_id = self.current
+        if self.current == TODAY_ID and due is None and parsed.reminder is None:
+            due = datetime.now(self.zone).date()
+        return list_id, due
+
+    def _preview_task(self, entry: Gtk.Entry) -> None:
+        text = entry.get_text().strip()
+        if not text:
+            self.preview.set_visible(False)
+            return
+        parsed = self._parse(text)
+        list_id, due = self._target(parsed)
+        today = datetime.now(self.zone).date()
+        parts = [f"« {parsed.title} »"]
+        if due:
+            parts.append(_("due {day}").format(day=describe_day(due, today)))
+        if parsed.reminder:
+            parts.append("⏰ " + f"{describe_day(parsed.reminder.date(), today)} {parsed.reminder.strftime('%H:%M')}")
+        if parsed.important:
+            parts.append("★")
+        if list_id and (parsed.list_id or self.current == TODAY_ID):
+            parts.append("→ " + (self.store.list_name(list_id) or ""))
+        self.preview.set_label("  ·  ".join(parts))
+        self.preview.set_visible(True)
 
     def _add_task(self, entry: Gtk.Entry) -> None:
-        title = entry.get_text().strip()
-        if not title:
+        text = entry.get_text().strip()
+        if not text:
             return
-        payload: dict = {"title": title}
-        list_id = self.current
-        if self.current == TODAY_ID:  # adding from Today: default list, due today, so it shows up here
-            list_id = self._default_list_id()
-            payload.update(due_payload(datetime.now(self.zone).date(), self.zone))
+        parsed = self._parse(text)
+        list_id, due = self._target(parsed)
         if not list_id:
             self.toast(_("No list yet: sync first"))
             return
+        payload: dict = {"title": parsed.title}
+        if due:
+            payload.update(due_payload(due))
+        if parsed.reminder:
+            payload.update(reminder_payload(parsed.reminder))
+        if parsed.important:
+            payload["importance"] = "high"
         self.engine.add_task(list_id, payload)
         entry.set_text("")
+        if list_id != self.current and self.current != TODAY_ID:
+            self.toast(_("Added to {list}").format(list=self.store.list_name(list_id)))
         self._changed()
 
+    # --- lists ----------------------------------------------------------------------------------------
 
-__all__ = ["MainWindow", "timedelta"]
+    def _ask_name(self, heading: str, initial: str, action_label: str, then: Callable[[str], None]) -> None:
+        dialog = Adw.AlertDialog(heading=heading)
+        entry = Gtk.Entry(text=initial, activates_default=True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("ok", action_label)
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("ok")
+
+        def on_response(_dialog, response: str) -> None:
+            name = entry.get_text().strip()
+            if response == "ok" and name:
+                then(name)
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
+        entry.grab_focus()
+
+    def _online(self, work: Callable[[], object], done: Callable[[object], None], failure: str) -> None:
+        """List changes need the server at once: run them off the UI thread."""
+        def worker() -> None:
+            try:
+                result = work()
+            except Exception as exc:  # network or Graph refusal
+                GLib.idle_add(lambda: (self.toast(f"{failure} : {exc}"), False)[1])
+                return
+            GLib.idle_add(lambda: (done(result), self.refresh(), False)[2])
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _create_list(self, name: str) -> None:
+        def done(todo_list) -> None:
+            self.current = todo_list.id
+
+        self._online(lambda: self.engine.create_list(name), done, _("Could not create the list"))
+
+    def _rename_list_dialog(self) -> None:
+        list_id = self.current
+        self._ask_name(_("Rename list"), self.store.list_name(list_id) or "", _("Rename"),
+                       lambda name: self._online(lambda: self.engine.rename_list(list_id, name), lambda _r: None,
+                                                 _("Could not rename the list")))
+
+    def _delete_list_dialog(self) -> None:
+        list_id = self.current
+        name = self.store.list_name(list_id) or ""
+        count = len(self.store.tasks(list_id, include_done=True))
+        dialog = Adw.AlertDialog(
+            heading=_("Delete “{name}”?").format(name=name),
+            body=_("Its {count} tasks will be deleted on all your devices.").format(count=count),
+        )
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("delete", _("Delete"))
+        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def on_response(_dialog, response: str) -> None:
+            if response == "delete":
+                def done(_result) -> None:
+                    self.current = TODAY_ID
+
+                self._online(lambda: self.engine.delete_list(list_id), done, _("Could not delete the list"))
+
+        dialog.connect("response", on_response)
+        dialog.present(self)

@@ -108,6 +108,9 @@ class GraphClient:
     def create_list(self, name: str) -> TodoList:
         return TodoList.from_graph(self._json("POST", "/me/todo/lists", json={"displayName": name}))
 
+    def rename_list(self, list_id: str, name: str) -> TodoList:
+        return TodoList.from_graph(self._json("PATCH", f"/me/todo/lists/{list_id}", json={"displayName": name}))
+
     def delete_list(self, list_id: str) -> None:
         self._request("DELETE", f"/me/todo/lists/{list_id}")
 

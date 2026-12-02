@@ -134,6 +134,11 @@ class Store:
             db.executemany("DELETE FROM lists WHERE id = ?", [(item,) for item in gone])
             return gone
 
+    def delete_list(self, list_id: str) -> None:
+        with self.transaction() as db:
+            db.execute("DELETE FROM outbox WHERE list_id = ?", (list_id,))
+            db.execute("DELETE FROM lists WHERE id = ?", (list_id,))
+
     def lists(self) -> list[TodoList]:
         with self._lock:
             rows = self._db.execute("SELECT id, name, wellknown FROM lists ORDER BY position, name").fetchall()

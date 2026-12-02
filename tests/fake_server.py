@@ -68,6 +68,24 @@ class FakeTodoServer:
         self._guard("lists")
         return [TodoList(id=key, name=name) for key, name in self.lists_.items()]
 
+    def create_list(self, name: str) -> TodoList:
+        self._guard("create_list")
+        return TodoList(id=self.add_list(name), name=name)
+
+    def rename_list(self, list_id: str, name: str) -> TodoList:
+        self._guard("rename_list")
+        if list_id not in self.lists_:
+            raise GraphError(404, "ResourceNotFound", list_id)
+        self.lists_[list_id] = name
+        return TodoList(id=list_id, name=name)
+
+    def delete_list(self, list_id: str) -> None:
+        self._guard("delete_list")
+        if list_id not in self.lists_:
+            raise GraphError(404, "ResourceNotFound", list_id)
+        del self.lists_[list_id]
+        self.tasks_.pop(list_id, None)
+
     def create_task_raw(self, list_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         self._guard("create_task")
         steps = [{"id": self._id("S"), "isChecked": False, **step} for step in payload.get("checklistItems", [])]

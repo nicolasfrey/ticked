@@ -57,10 +57,16 @@ def parse_graph_timestamp(value: str | None) -> datetime | None:
 
 
 def local_due_date(due: datetime | None, zone: ZoneInfo) -> date | None:
-    """The day a due date stands for. To Do stores a *date*: existing tasks come back as local midnight in UTC
-    (22:00/23:00 the day before for Paris) while a freshly created one may echo 00:00 UTC of the day itself.
-    Converting to the user's zone and keeping the date gives the right day in both cases (verified 02/12/2026)."""
-    return due.astimezone(zone).date() if due else None
+    """The day a due date stands for. To Do stores a *date* but returns it in two shapes:
+    local midnight expressed in UTC (official apps: 22:00/23:00 UTC the day before for Paris), or 00:00 UTC of the
+    day itself (what Graph echoes for tasks it normalised, and what Coche writes). 00:00 UTC is read as that UTC
+    date; anything else is converted to the user's zone first (verified on a real account, 02/12/2026)."""
+    if due is None:
+        return None
+    utc = due.astimezone(timezone.utc)
+    if (utc.hour, utc.minute, utc.second) == (0, 0, 0):
+        return utc.date()
+    return due.astimezone(zone).date()
 
 
 @dataclass
@@ -147,7 +153,7 @@ def new_task_payload(
     """Build the JSON body for ``POST /me/todo/lists/{id}/tasks``."""
     payload: dict[str, Any] = {"title": title}
     if due is not None:
-        payload["dueDateTime"] = format_graph_datetime(due)
+        payload.update(due_payload(due.date()))
     if reminder is not None:
         payload["reminderDateTime"] = format_graph_datetime(reminder)
         payload["isReminderOn"] = True
@@ -226,11 +232,14 @@ def recurrence_kind(recurrence: dict[str, Any] | None) -> str:
     return "custom"
 
 
-def due_payload(day: date | None, zone: ZoneInfo) -> dict[str, Any]:
-    """PATCH body setting (or clearing) the due date: local midnight, sent in UTC like the official apps do."""
+def due_payload(day: date | None, zone: ZoneInfo | None = None) -> dict[str, Any]:
+    """PATCH/POST body setting (or clearing) the due date.
+
+    Sent as the day itself at 00:00 UTC: sending local midnight in UTC (23:00 the day before) was sometimes stored as
+    the previous day by Graph (bug seen 02/12/2026). ``zone`` is kept for callers but no longer needed."""
     if day is None:
         return {"dueDateTime": None}
-    return {"dueDateTime": format_graph_datetime(datetime(day.year, day.month, day.day, tzinfo=zone))}
+    return {"dueDateTime": {"dateTime": f"{day.isoformat()}T00:00:00.0000000", "timeZone": "UTC"}}
 
 
 def reminder_payload(moment: datetime | None) -> dict[str, Any]:

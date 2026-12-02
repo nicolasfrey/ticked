@@ -1,0 +1,238 @@
+# French translation of Coche.
+# This file is distributed under the same license as the Coche package (GPL-3.0-or-later).
+msgid ""
+msgstr ""
+"Project-Id-Version: coche\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "About Coche"
+msgstr "À propos de Coche"
+
+msgid "Add a step"
+msgstr "Ajouter une étape"
+
+msgid "Add a task — e.g. “Call Paul tomorrow 9am #work !”"
+msgstr "Ajouter une tâche — ex. « Appeler Paul demain 9h #boulot ! »"
+
+msgid "Added to {list}"
+msgstr "Ajoutée à {list}"
+
+msgid "A native Linux client for Microsoft To Do.\nNot affiliated with Microsoft."
+msgstr "Un client Linux natif pour Microsoft To Do.\nSans lien avec Microsoft."
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Completed"
+msgstr "Terminées"
+
+msgid "Completed ({count})"
+msgstr "Terminées ({count})"
+
+msgid "Could not create the list"
+msgstr "Impossible de créer la liste"
+
+msgid "Could not delete the list"
+msgstr "Impossible de supprimer la liste"
+
+msgid "Could not rename the list"
+msgstr "Impossible de renommer la liste"
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Created {day}"
+msgstr "Créée le {day}"
+
+msgid "Custom (set on another device)"
+msgstr "Personnalisée (réglée sur un autre appareil)"
+
+msgid "Dates"
+msgstr "Dates"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Delete list…"
+msgstr "Supprimer la liste…"
+
+msgid "Delete “{name}”?"
+msgstr "Supprimer « {name} » ?"
+
+msgid "Delete step"
+msgstr "Supprimer l'étape"
+
+msgid "Delete task"
+msgstr "Supprimer la tâche"
+
+msgid "Delete this task?"
+msgstr "Supprimer cette tâche ?"
+
+msgid "Done"
+msgstr "Faite"
+
+msgid "Due date"
+msgstr "Échéance"
+
+msgid "due {day}"
+msgstr "échéance {day}"
+
+msgid "Due {day}"
+msgstr "Échéance {day}"
+
+msgid "Every day"
+msgstr "Chaque jour"
+
+msgid "Every month"
+msgstr "Chaque mois"
+
+msgid "Every week"
+msgstr "Chaque semaine"
+
+msgid "Every year"
+msgstr "Chaque année"
+
+msgid "Hide details"
+msgstr "Masquer le détail"
+
+msgid "Important"
+msgstr "Importante"
+
+msgid "Its {count} tasks will be deleted on all your devices."
+msgstr "Ses {count} tâches seront supprimées sur tous vos appareils."
+
+msgid "It will be deleted on all your devices."
+msgstr "Elle sera supprimée sur tous vos appareils."
+
+msgid "Later today"
+msgstr "Plus tard aujourd'hui"
+
+msgid "List actions"
+msgstr "Actions sur la liste"
+
+msgid "Lists"
+msgstr "Listes"
+
+msgid "Main menu"
+msgstr "Menu principal"
+
+msgid "Mark as done"
+msgstr "Marquer comme terminée"
+
+msgid "Never"
+msgstr "Jamais"
+
+msgid "New list"
+msgstr "Nouvelle liste"
+
+msgid "Next week"
+msgstr "La semaine prochaine"
+
+msgid "No list yet: sync first"
+msgstr "Aucune liste : synchronisez d'abord"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "Nothing to do"
+msgstr "Rien à faire"
+
+msgid "Offline: changes will be sent later"
+msgstr "Hors ligne : les modifications partiront plus tard"
+
+msgid "Pick a date…"
+msgstr "Choisir une date…"
+
+msgid "Pick a date and time…"
+msgstr "Choisir une date et une heure…"
+
+msgid "Remind me"
+msgstr "Me le rappeler"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Rename"
+msgstr "Renommer"
+
+msgid "Rename list"
+msgstr "Renommer la liste"
+
+msgid "Rename list…"
+msgstr "Renommer la liste…"
+
+msgid "Repeat"
+msgstr "Répéter"
+
+msgid "Set"
+msgstr "Valider"
+
+msgid "Show flagged emails list"
+msgstr "Afficher la liste des e-mails marqués"
+
+msgid "Sign-in failed: {error}"
+msgstr "Échec de la connexion : {error}"
+
+msgid "Sign in with Microsoft"
+msgstr "Se connecter avec Microsoft"
+
+msgid "Sign out"
+msgstr "Se déconnecter"
+
+msgid "Some changes were refused"
+msgstr "Des modifications ont été refusées"
+
+msgid "Steps"
+msgstr "Étapes"
+
+msgid "Step “{title}” deleted"
+msgstr "Étape « {title} » supprimée"
+
+msgid "Sync now"
+msgstr "Synchroniser"
+
+msgid "Sync now (Ctrl+R)"
+msgstr "Synchroniser (Ctrl+R)"
+
+msgid "Task completed"
+msgstr "Tâche terminée"
+
+msgid "This weekend"
+msgstr "Ce week-end"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "Today"
+msgstr "Aujourd'hui"
+
+msgid "Tomorrow"
+msgstr "Demain"
+
+msgid "Tonight"
+msgstr "Ce soir"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "(untitled)"
+msgstr "(sans titre)"
+
+msgid "Waiting for the browser…"
+msgstr "En attente du navigateur…"
+
+msgid "Yesterday"
+msgstr "Hier"
+
+msgid "Your Microsoft To Do tasks on Linux.\nSign in with your personal Microsoft account."
+msgstr "Vos tâches Microsoft To Do sur Linux.\nConnectez-vous avec votre compte Microsoft personnel."

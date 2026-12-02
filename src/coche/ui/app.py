@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 import threading
-from gettext import gettext as _
+from ..i18n import _
 
 import gi
 
@@ -13,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib  # noqa: E402
 
-from .. import __version__  # noqa: E402
+from .. import __version__, i18n  # noqa: E402
 from ..auth import Auth, AuthError, data_dir, load_authority, load_client_id  # noqa: E402
 from ..graph import GraphClient  # noqa: E402
 from ..secretcache import SecretTokenCache  # noqa: E402
@@ -120,4 +120,5 @@ class CocheApp(Adw.Application):
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
+    i18n.setup()
     return CocheApp().run(sys.argv)

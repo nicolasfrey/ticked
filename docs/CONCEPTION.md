@@ -106,4 +106,22 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
   répétition complexe (créée ailleurs) est affichée « personnalisée » et non modifiable.
 - Retirer échéance, rappel, répétition par `null` : accepté par Graph (vérifié le 02/12), même échéance + répétition
   ensemble ; l'interface retire la répétition quand on retire l'échéance.
-- Textes de l'interface en anglais, marqués pour gettext : traduction française à l'étape 6 (msgfmt absent du poste).
+- Textes source en anglais ; **traduction française dès maintenant** (`po/fr.po`, lue directement par `coche/i18n.py`,
+  sans compilation : msgfmt absent du poste). Un test vérifie que chaque texte de l'interface est traduit.
+
+### Retours de nfrey du 02/12 (lot 2)
+
+- Échéance écrite comme **la date elle-même à 00:00 UTC** (minuit Paris en UTC était parfois rangé la veille par
+  Graph) ; lecture : 00:00 UTC = cette date, sinon conversion dans le fuseau local. Testé dans 4 fuseaux.
+- **Saisie comprise** (`when.parse_quick_add`, avance de l'étape 5) : « demain 9h », « dans 2h », « ce soir »,
+  « demain matin », « lundi 10h », « 15/01 », « le 20 », « ce week-end », « semaine prochaine », `#liste`
+  (préfixe sans accents), `!` important ; aperçu sous le champ pendant la frappe. Date seule = échéance, heure =
+  rappel (+ échéance si une date est donnée).
+- **Raccourcis** de rappel (plus tard aujourd'hui, ce soir, demain, ce week-end, la semaine prochaine) et
+  d'échéance (aujourd'hui, demain, la semaine prochaine), puis calendrier.
+- **Listes** : créer (+), renommer, supprimer (menu ⋮, confirmation ; listes spéciales protégées), en ligne seulement.
+  « Flagged Emails » (e-mails marqués d'Outlook) masquée par défaut, option dans le menu (`~/.config/coche/settings.json`).
+- **Étapes** renommables (ligne éditable), suppression par corbeille avec **toast « Annuler »** (suppression réelle
+  à la disparition du toast).
+- **Détail** : fermeture à gauche (flèche), plus de boutons de fenêtre dans ce volet, suppression de la tâche en bas
+  avec la date de création ; champ d'ajout et liste alignés sur la même colonne.

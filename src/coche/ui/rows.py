@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
-from gettext import gettext as _
+from ..i18n import _
 from zoneinfo import ZoneInfo
 
 from gi.repository import Adw, Gtk

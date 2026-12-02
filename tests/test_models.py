@@ -114,8 +114,19 @@ def test_recurrence_custom_and_none():
     assert recurrence_kind({"pattern": {"type": "relativeMonthly", "interval": 1}}) == "custom"
 
 
-def test_due_payload_is_local_midnight_in_utc():
-    assert due_payload(date(2026, 12, 3), PARIS)["dueDateTime"]["dateTime"] == "2026-12-02T23:00:00.0000000"
+def test_due_payload_is_the_day_at_midnight_utc():
+    assert due_payload(date(2026, 12, 3))["dueDateTime"] == {"dateTime": "2026-12-03T00:00:00.0000000", "timeZone": "UTC"}
+
+
+@pytest.mark.parametrize("zone", ["Europe/Paris", "America/New_York", "Asia/Tokyo", "Pacific/Auckland"])
+def test_written_due_date_reads_back_as_same_day_everywhere(zone):
+    payload = due_payload(date(2026, 12, 3))["dueDateTime"]
+    assert local_due_date(parse_graph_datetime(payload), ZoneInfo(zone)) == date(2026, 12, 3)
+
+
+def test_official_app_due_date_new_york_midnight():
+    due = parse_graph_datetime({"dateTime": "2026-12-03T05:00:00.0000000", "timeZone": "UTC"})
+    assert local_due_date(due, ZoneInfo("America/New_York")) == date(2026, 12, 3)
     assert due_payload(None, PARIS) == {"dueDateTime": None}
 
 
