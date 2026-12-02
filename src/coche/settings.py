@@ -14,6 +14,8 @@ DEFAULTS: dict[str, Any] = {
     "notifications": True,
     "sticky_reminders": False,  # True = urgent banner that stays; False = normal, kept in GNOME's list (nfrey, 02/12)
     "reminder_sound": True,
+    "sync_open_seconds": 30,  # periodic sync while the window is shown (plus one on each return to it)
+    "sync_closed_minutes": 2,  # while only the tray icon is there
     "tray_show_reminders": True,  # reminders that rang, at the top of the icon's menu
     "tray_show_today": True,  # today's tasks in the menu of the icon next to the clock
     "tray_max_items": 5,  # per section; beyond, a "N more…" entry opens the window

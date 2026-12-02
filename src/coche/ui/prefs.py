@@ -89,6 +89,21 @@ class PreferencesDialog(Adw.PreferencesDialog):
         general.add(flagged)
         page.add(general)
 
+        sync = Adw.PreferencesGroup(title=_("Synchronisation"),
+                                    description=_("Also right after each change in Coche, and each time you come "
+                                                  "back to its window"))
+        open_row = Adw.SpinRow.new_with_range(10, 600, 10)
+        open_row.set_title(_("Window open: every (seconds)"))
+        open_row.set_value(prefs.get("sync_open_seconds", 30))
+        open_row.connect("notify::value", lambda row, _p: self._set("sync_open_seconds", int(row.get_value())))
+        sync.add(open_row)
+        closed_row = Adw.SpinRow.new_with_range(1, 60, 1)
+        closed_row.set_title(_("Window closed: every (minutes)"))
+        closed_row.set_value(prefs.get("sync_closed_minutes", 2))
+        closed_row.connect("notify::value", lambda row, _p: self._set("sync_closed_minutes", int(row.get_value())))
+        sync.add(closed_row)
+        page.add(sync)
+
         tray = Adw.PreferencesGroup(title=_("Icon next to the clock"),
                                     description=_("Its menu (right click) lists reminders that rang, then today's tasks"))
         show_rem = Adw.SwitchRow(title=_("Show reminders that rang in the menu"),

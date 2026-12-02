@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 
 from gi.repository import GLib
@@ -33,11 +34,28 @@ class SyncController:
         self._again = False
         self._debounce_id = 0
         self._timer_id = 0
+        self._period = PERIOD_SECONDS
+        self._last_start = 0.0
 
     def start(self) -> None:
         if not self._timer_id:
-            self._timer_id = GLib.timeout_add_seconds(PERIOD_SECONDS, self._tick)
+            self._timer_id = GLib.timeout_add_seconds(self._period, self._tick)
         self.sync_now()
+
+    def set_period(self, seconds: int) -> None:
+        """Periodic sync interval (shorter while the window is open)."""
+        seconds = max(10, int(seconds))
+        if seconds == self._period and self._timer_id:
+            return
+        self._period = seconds
+        if self._timer_id:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = GLib.timeout_add_seconds(self._period, self._tick)
+
+    def sync_soon(self, min_gap: float = 10.0) -> None:
+        """Sync unless one started less than ``min_gap`` seconds ago (window focus can flicker)."""
+        if time.monotonic() - self._last_start >= min_gap:
+            self.sync_now()
 
     def stop(self) -> None:
         for source in (self._timer_id, self._debounce_id):
@@ -65,6 +83,7 @@ class SyncController:
             self._again = True
             return
         self._running = True
+        self._last_start = time.monotonic()
         self._on_started()
         threading.Thread(target=self._worker, name="coche-sync", daemon=True).start()
 

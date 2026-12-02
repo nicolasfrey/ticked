@@ -88,9 +88,10 @@ class CocheApp(Adw.Application):
         if first:
             self.window = MainWindow(self, self.engine, self.sync.request, self.sync.sync_now, self._sign_in)
             self.window.set_hide_on_close(True)
-            self.window.connect("notify::is-active",
-                                lambda win, _p: self.reminders.acknowledge() if win.is_active() else None)
+            self.window.connect("notify::is-active", self._window_focus)
+            self.window.connect("notify::visible", lambda *_a: self._apply_sync_period())
             self.window.set_icon_name(APP_ID)
+            self._apply_sync_period()
             if self.auth.account_name():
                 self.window.show_main()
                 self.sync.start()
@@ -101,6 +102,20 @@ class CocheApp(Adw.Application):
             self._background = False
             return
         self.window.present()
+
+    def _window_focus(self, window, _pspec) -> None:
+        """Coming back to the window: reminders count as seen, and pull what the phone changed meanwhile."""
+        if window.is_active():
+            self.reminders.acknowledge()
+            if self.auth.account_name():
+                self.sync.sync_soon()
+        self._apply_sync_period()
+
+    def _apply_sync_period(self) -> None:
+        prefs = settings.load()
+        shown = self.window is not None and self.window.get_visible()
+        seconds = prefs["sync_open_seconds"] if shown else prefs["sync_closed_minutes"] * 60
+        self.sync.set_period(seconds)
 
     def show_window(self) -> None:
         self.activate()
@@ -229,7 +244,11 @@ class CocheApp(Adw.Application):
 
     def _action_preferences(self, *_args) -> None:
         self.show_window()
-        PreferencesDialog(self.window.prefs, self.window.reload_prefs).present(self.window)
+        def changed() -> None:
+            self.window.reload_prefs()
+            self._apply_sync_period()
+
+        PreferencesDialog(self.window.prefs, changed).present(self.window)
 
     def _action_about(self, *_args) -> None:
         about = Adw.AboutDialog(

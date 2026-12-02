@@ -455,3 +455,15 @@ msgstr "Par section ; au-delà, « N de plus… » ouvre Coche"
 
 msgid "Click to rename"
 msgstr "Cliquer pour renommer"
+
+msgid "Synchronisation"
+msgstr "Synchronisation"
+
+msgid "Also right after each change in Coche, and each time you come back to its window"
+msgstr "Aussi juste après chaque modification dans Coche, et à chaque retour sur sa fenêtre"
+
+msgid "Window open: every (seconds)"
+msgstr "Fenêtre ouverte : toutes les (secondes)"
+
+msgid "Window closed: every (minutes)"
+msgstr "Fenêtre fermée : toutes les (minutes)"
