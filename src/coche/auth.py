@@ -42,6 +42,19 @@ def load_client_id() -> str:
     return value
 
 
+def load_authority() -> str:
+    """Authority from ``COCHE_AUTHORITY`` or ``~/.config/coche/authority``.
+
+    An app registered for personal accounts only must use ``.../consumers``; ``.../common`` is refused (AADSTS9002346).
+    """
+    value = os.environ.get("COCHE_AUTHORITY")
+    if not value:
+        path = config_dir() / "authority"
+        if path.exists():
+            value = path.read_text().strip()
+    return value or DEFAULT_AUTHORITY
+
+
 class Auth:
     """Token cache stored in a 0600 file for the probe; the desktop app will move it to libsecret."""
 

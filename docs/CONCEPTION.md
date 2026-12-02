@@ -31,16 +31,33 @@ si l'appli est déclarée « tout compte », mais non testés).
 | Saisie rapide | `coche --add` lancé par un raccourci GNOME | Wayland interdit les raccourcis globaux d'appli |
 | Tests | Docker (`docker/Dockerfile.test`) | rien installer sur le poste |
 
-## Ce que l'API couvre (à confirmer par l'essai, étape 1)
+## Ce que l'API couvre — essai réel du 02/12/2026 (compte perso, 8 listes, 750 tâches)
 
-- `todoTaskList`, `todoTask`, `checklistItem` : lecture, création, modification, suppression.
-- `reminderDateTime` + `isReminderOn`, `dueDateTime`, `recurrence` (patternedRecurrence), `importance`, `body`.
-- **« Ma journée » : aucune propriété documentée sur `todoTask`** (référence v1.0 vérifiée le 02/12/2026).
-  À vérifier sur les données brutes (`coche-probe raw`). Si absent : « Ma journée » sera locale au poste,
-  ou une vue « Aujourd'hui » calculée (échéance du jour + en retard), synchronisée partout.
-- Fuseaux : Graph renvoie des `dateTimeTimeZone` ; une échéance est une *date* stockée à minuit dans un fuseau.
-  À vérifier : le jour affiché par l'appli officielle quand on écrit minuit UTC vs minuit Europe/Paris.
-- `$expand=checklistItems` sur la liste des tâches : à vérifier.
+Appli déclarée « comptes Microsoft personnels uniquement » : l'autorité doit être `.../consumers`
+(`.../common` est refusé, AADSTS9002346). Réglable par `~/.config/coche/authority` ou `COCHE_AUTHORITY`.
+
+| Point | Résultat |
+|---|---|
+| Connexion *device code*, jeton rafraîchi, cache 0600 | ✔ |
+| Pagination (`@odata.nextLink`) | ✔ 750 tâches lues |
+| `$expand=checklistItems` sur la liste des tâches | ✔ les étapes arrivent avec les tâches |
+| Création avec échéance, rappel, note, importance, étapes, répétition hebdo | ✔ en un seul POST |
+| Cocher une étape (`PATCH checklistItems/{id}`) | ✔ |
+| Terminer une tâche répétée | ✔ Graph crée lui-même l'occurrence suivante (2 tâches ensuite) ; le PATCH renvoie `notStarted` : relire par delta |
+| `delta` : création, modification, suppression | ✔ suppression = `@removed` |
+| Créer / supprimer une liste | ✔ |
+| Tous les fuseaux renvoyés | `UTC` (aucun nom Windows vu) |
+| Corps des notes | `text` partout |
+| **« Ma journée »** | **✘ absente en v1.0 comme en bêta** |
+
+**Échéances** : To Do stocke une *date*. Les tâches existantes reviennent en minuit Paris exprimé en UTC
+(22:00 l'été, 23:00 l'hiver, la veille) ; une tâche qu'on vient de créer peut revenir en 00:00 UTC du jour même.
+Règle : convertir dans le fuseau de l'utilisateur et garder la date (`models.local_due_date`, testé).
+
+**« Ma journée »** : aucun moyen de la lire ni de l'écrire. Options à trancher avec nfrey :
+1. « Ma journée » locale au poste (comme l'officielle, mais non synchronisée avec le téléphone) ;
+2. vue « Aujourd'hui » calculée : échéance du jour, en retard, rappels du jour — synchronisée de fait ;
+3. les deux : vue calculée + épinglage local.
 
 ## Déclaration de l'appli chez Microsoft
 
@@ -49,7 +66,7 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
 
 ## Étapes
 
-1. Essai de faisabilité (CLI `coche-probe`) — **en cours**
+1. Essai de faisabilité (CLI `coche-probe`) — **fait le 02/12/2026**
 2. Moteur de synchro (SQLite, hors ligne, delta) + tests
 3. Interface GTK4/libadwaita
 4. Rappels en fond + notifications à actions

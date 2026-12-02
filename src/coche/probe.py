@@ -16,7 +16,7 @@ import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .auth import Auth, AuthError, NotSignedIn, data_dir, load_client_id
+from .auth import Auth, AuthError, NotSignedIn, data_dir, load_authority, load_client_id
 from .graph import GraphClient, GraphError
 from .models import new_task_payload
 
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        auth = Auth(load_client_id(), data_dir() / "token_cache.json")
+        auth = Auth(load_client_id(), data_dir() / "token_cache.json", load_authority())
         if args.command == "login":
             name = auth.sign_in_device_code(lambda message: print(message, flush=True))
             print(f"signed in as {name}")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -54,6 +54,13 @@ def parse_graph_timestamp(value: str | None) -> datetime | None:
     if not value:
         return None
     return parse_graph_datetime({"dateTime": value.rstrip("Z"), "timeZone": "UTC"})
+
+
+def local_due_date(due: datetime | None, zone: ZoneInfo) -> date | None:
+    """The day a due date stands for. To Do stores a *date*: existing tasks come back as local midnight in UTC
+    (22:00/23:00 the day before for Paris) while a freshly created one may echo 00:00 UTC of the day itself.
+    Converting to the user's zone and keeping the date gives the right day in both cases (verified 02/12/2026)."""
+    return due.astimezone(zone).date() if due else None
 
 
 @dataclass

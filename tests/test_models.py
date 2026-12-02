@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from coche.models import Task, format_graph_datetime, new_task_payload, parse_graph_datetime
+from coche.models import Task, format_graph_datetime, local_due_date, new_task_payload, parse_graph_datetime
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -77,3 +77,14 @@ def test_new_task_payload():
     assert payload["reminderDateTime"]["dateTime"].startswith("2026-12-02T17:00:00")
     assert payload["checklistItems"] == [{"displayName": "baguette"}, {"displayName": "croissants"}]
     assert "dueDateTime" not in payload
+
+
+@pytest.mark.parametrize("stored", ["2026-12-02T23:00:00.0000000", "2026-12-03T00:00:00.0000000"])
+def test_local_due_date_handles_both_storage_forms(stored):
+    due = parse_graph_datetime({"dateTime": stored, "timeZone": "UTC"})
+    assert local_due_date(due, PARIS).isoformat() == "2026-12-03"
+
+
+def test_local_due_date_summer_time():
+    due = parse_graph_datetime({"dateTime": "2026-07-14T22:00:00.0000000", "timeZone": "UTC"})
+    assert local_due_date(due, PARIS).isoformat() == "2026-07-15"
