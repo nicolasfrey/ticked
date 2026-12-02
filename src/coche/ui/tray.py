@@ -17,7 +17,7 @@ from gi.repository import Gio, GLib
 log = logging.getLogger(__name__)
 
 ICON_DIR = str(Path(__file__).resolve().parents[1] / "data" / "icons")
-NORMAL_ICON = "coche-tray-symbolic"
+NORMAL_ICON = "coche-tray"  # blue like the app icon
 ATTENTION_ICON = "coche-tray-attention"
 WATCHER = "org.kde.StatusNotifierWatcher"
 

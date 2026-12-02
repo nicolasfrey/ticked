@@ -84,6 +84,8 @@ class CocheApp(Adw.Application):
         if first:
             self.window = MainWindow(self, self.engine, self.sync.request, self.sync.sync_now, self._sign_in)
             self.window.set_hide_on_close(True)
+            self.window.connect("notify::is-active",
+                                lambda win, _p: self.reminders.acknowledge() if win.is_active() else None)
             self.window.set_icon_name(APP_ID)
             if self.auth.account_name():
                 self.window.show_main()
@@ -149,6 +151,7 @@ class CocheApp(Adw.Application):
         self.reminders.check()
 
     def _reminder_state(self, fired: list) -> None:
+        """``fired``: reminders that rang and were not seen yet."""
         today = len(self.store.today(datetime.now(self.zone), self.zone))
         if fired:
             body = "\n".join(f"⏰ {task.title}" for task in fired[:5])
@@ -158,12 +161,14 @@ class CocheApp(Adw.Application):
 
     def _after_edit(self, task_id: str) -> None:
         self.reminders.withdraw(task_id)
+        self.reminders.acknowledge(task_id)
         self.sync.request()
         if self.window:
             self.window.refresh()
         self.reminders.check()
 
     def _show_task(self, task_id: str) -> None:
+        self.reminders.acknowledge(task_id)
         self.show_window()
         self.window.show_task(task_id)
 

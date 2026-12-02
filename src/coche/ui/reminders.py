@@ -24,6 +24,7 @@ class ReminderWatcher:
         self._enabled = enabled
         self._on_state = on_state
         self._source = 0
+        self.unseen: list[str] = []  # reminders that rang and were not looked at yet: they light the tray dot
 
     def start(self) -> None:
         if not self._source:
@@ -40,9 +41,21 @@ class ReminderWatcher:
         for list_id, task in self.store.due_reminders(now):
             if self._enabled():
                 self._notify(list_id, task)
+                if task.id not in self.unseen:
+                    self.unseen.append(task.id)
             self.store.mark_notified(task)
-        self._on_state(self.store.fired_today(now, self.zone))
+        self._publish()
         return GLib.SOURCE_CONTINUE
+
+    def _publish(self) -> None:
+        open_tasks = [task for task in (self.store.task(tid) for tid in self.unseen) if task and not task.done]
+        self.unseen = [task.id for task in open_tasks]
+        self._on_state(open_tasks)
+
+    def acknowledge(self, task_id: str | None = None) -> None:
+        """The user saw it (clicked the notification, opened the window): the dot goes away."""
+        self.unseen = [] if task_id is None else [tid for tid in self.unseen if tid != task_id]
+        self._publish()
 
     def _notify(self, list_id: str, task) -> None:
         notification = Gio.Notification.new(task.title or _("Reminder"))
