@@ -64,7 +64,7 @@ class ReminderWatcher:
         notification.set_body(f"⏰ {when} · {list_name}")
         prefs = settings.load()
         # URGENT: GNOME keeps the banner on screen until it is clicked (HIGH vanished after a few seconds, 02/12/2026)
-        notification.set_priority(Gio.NotificationPriority.URGENT if prefs.get("sticky_reminders", True)
+        notification.set_priority(Gio.NotificationPriority.URGENT if prefs.get("sticky_reminders", False)
                                   else Gio.NotificationPriority.HIGH)
         if prefs.get("reminder_sound", True):
             self._ring()

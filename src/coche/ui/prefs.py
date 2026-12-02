@@ -76,7 +76,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         general.add(notify)
         sticky = Adw.SwitchRow(title=_("Keep reminders on screen"),
                                subtitle=_("Until you click them, instead of vanishing after a few seconds"),
-                               active=prefs.get("sticky_reminders", True))
+                               active=prefs.get("sticky_reminders", False))
         sticky.connect("notify::active", lambda row, _p: self._set("sticky_reminders", row.get_active()))
         general.add(sticky)
         sound = Adw.SwitchRow(title=_("Play a sound"), active=prefs.get("reminder_sound", True))
