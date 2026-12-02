@@ -243,3 +243,20 @@ def test_smart_views_and_search(env):
     assert len(store.all_open()) == 3
     assert [t.title for _, t in store.search("CAFE")] == ["Acheter du café", "Vieux café"]
     assert [t.title for _, t in store.search("ecureuil")] == ["Réunion"]
+
+
+def test_step_edits_with_a_stale_local_id_follow_the_server_id(env):
+    """The UI may still hold the temporary id of a step after a sync renamed it (bug seen 02/12/2026)."""
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    local_step = engine.add_step(task_id, "test")
+    engine.sync()  # the step now has its server id
+    assert local_step in engine.renamed
+    engine.check_step(task_id, local_step)
+    engine.sync()
+    assert server.tasks_[list_id][task_id]["checklistItems"][0]["isChecked"] is True
+    engine.delete_step(task_id, local_step)
+    engine.sync()
+    assert server.tasks_[list_id][task_id]["checklistItems"] == []
+    assert store.task(task_id).steps == []

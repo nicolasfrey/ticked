@@ -341,8 +341,9 @@ class TaskDetail(Gtk.Box):
         for row in self._step_rows:
             self._steps_list.remove(row)
         self._step_rows = []
+        hidden = {self.engine.renamed.get(sid, sid) for sid in self._hidden_steps}
         for step in task.steps:
-            if step.id in self._hidden_steps:
+            if step.id in hidden:
                 continue
             check = Gtk.CheckButton(active=step.checked, tooltip_text=_("Done"))
             check.connect("toggled", self._check_step, step.id)

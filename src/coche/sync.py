@@ -66,6 +66,7 @@ class SyncEngine:
         return task_id
 
     def update_task(self, task_id: str, patch: dict[str, Any]) -> None:
+        task_id = self._current(task_id)
         list_id = self._list_of(task_id)
         raw = self.store.raw_task(task_id) or {}
         raw.update(patch)
@@ -77,6 +78,7 @@ class SyncEngine:
         self.update_task(task_id, {"status": "completed" if done else "notStarted"})
 
     def delete_task(self, task_id: str) -> None:
+        task_id = self._current(task_id)
         list_id = self._list_of(task_id)
         with self.store.transaction() as db:
             self.store.delete_task(task_id)
@@ -86,6 +88,7 @@ class SyncEngine:
                 self.store.enqueue("delete_task", list_id, task_id)
 
     def add_step(self, task_id: str, title: str) -> str:
+        task_id = self._current(task_id)
         list_id = self._list_of(task_id)
         step_id = new_local_id()
         raw = self.store.raw_task(task_id) or {}
@@ -101,7 +104,12 @@ class SyncEngine:
     def rename_step(self, task_id: str, step_id: str, title: str) -> None:
         self._edit_step(task_id, step_id, {"displayName": title})
 
+    def _current(self, item_id: str) -> str:
+        """The UI may still hold a temporary id that a sync has since replaced (bug seen 02/12/2026)."""
+        return self.renamed.get(item_id, item_id)
+
     def delete_step(self, task_id: str, step_id: str) -> None:
+        task_id, step_id = self._current(task_id), self._current(step_id)
         list_id = self._list_of(task_id)
         raw = self.store.raw_task(task_id) or {}
         raw["checklistItems"] = [item for item in raw.get("checklistItems", []) if item["id"] != step_id]
@@ -110,6 +118,7 @@ class SyncEngine:
             self.store.enqueue("delete_step", list_id, task_id, step_id=step_id)
 
     def _edit_step(self, task_id: str, step_id: str, patch: dict[str, Any]) -> None:
+        task_id, step_id = self._current(task_id), self._current(step_id)
         list_id = self._list_of(task_id)
         raw = self.store.raw_task(task_id) or {}
         for item in raw.get("checklistItems", []):
@@ -212,6 +221,7 @@ class SyncEngine:
         with self.store.transaction():
             for old, new in zip(local_steps, server_steps):
                 self.store.rename_step(old["id"], new["id"])
+                self.renamed[old["id"]] = new["id"]
                 old["id"] = new["id"]
             if self._last_pending_for(entry.task_id, entry.seq):
                 kept = server
@@ -228,6 +238,7 @@ class SyncEngine:
         with self.store.transaction():
             self.store.put_task(entry.list_id, raw)
             self.store.rename_step(entry.step_id, server_step_id)
+        self.renamed[entry.step_id] = server_step_id
 
     def pull(self, report: SyncReport) -> None:
         remote_lists = self.client.lists()
