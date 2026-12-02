@@ -1,0 +1,184 @@
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from coche.graph import GraphError
+from coche.models import format_graph_datetime
+from coche.store import Store, is_local
+from coche.sync import SyncEngine
+
+from fake_server import FakeTodoServer
+
+PARIS = ZoneInfo("Europe/Paris")
+NOW = datetime(2026, 12, 2, 10, 0, tzinfo=PARIS)
+
+
+@pytest.fixture
+def env():
+    server = FakeTodoServer()
+    list_id = server.add_list("Tasks")
+    store = Store(":memory:")
+    engine = SyncEngine(store, server, now=lambda: NOW.astimezone(timezone.utc))
+    return server, store, engine, list_id
+
+
+def test_first_pull_fills_cache(env):
+    server, store, engine, list_id = env
+    server.seed_task(list_id, title="a", checklistItems=[{"id": "S0", "displayName": "s", "isChecked": True}])
+    server.seed_task(list_id, title="b", status="completed")
+    report = engine.sync()
+    assert report.lists == 1 and report.changed == 2 and not report.offline
+    assert [task.title for task in store.tasks(list_id)] == ["a"]
+    assert store.tasks(list_id)[0].steps[0].checked
+    assert len(store.tasks(list_id, include_done=True)) == 2
+    assert store.delta_link(list_id)
+
+
+def test_offline_create_then_sync_swaps_ids(env):
+    server, store, engine, list_id = env
+    engine.sync()
+    server.offline = True
+    local_id = engine.add_task(list_id, {"title": "buy bread", "checklistItems": [{"displayName": "baguette"}]})
+    step_id = store.task(local_id).steps[0].id
+    engine.check_step(local_id, step_id)
+    engine.update_task(local_id, {"importance": "high"})
+    report = engine.sync()
+    assert report.offline and len(store.pending()) == 3
+    assert store.task(local_id).title == "buy bread"  # still usable offline
+
+    server.offline = False
+    report = engine.sync()
+    assert report.pushed == 3 and not store.pending()
+    remote = next(iter(server.tasks_[list_id].values()))
+    assert remote["importance"] == "high" and remote["checklistItems"][0]["isChecked"] is True
+    cached = store.tasks(list_id)
+    assert len(cached) == 1 and not is_local(cached[0].id) and cached[0].id == remote["id"]
+    assert cached[0].steps[0].id == remote["checklistItems"][0]["id"] and cached[0].steps[0].checked
+
+
+def test_step_added_offline_gets_server_id(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    server.offline = True
+    step_id = engine.add_step(task_id, "new step")
+    engine.rename_step(task_id, step_id, "renamed")
+    server.offline = False
+    engine.sync()
+    remote_steps = server.tasks_[list_id][task_id]["checklistItems"]
+    assert [step["displayName"] for step in remote_steps] == ["renamed"]
+    assert store.task(task_id).steps[0].id == remote_steps[0]["id"]
+
+
+def test_deleting_unsynced_task_sends_nothing(env):
+    server, store, engine, list_id = env
+    engine.sync()
+    server.offline = True
+    local_id = engine.add_task(list_id, {"title": "oops"})
+    engine.complete_task(local_id)
+    engine.delete_task(local_id)
+    server.offline = False
+    server.calls.clear()
+    engine.sync()
+    assert "create_task" not in server.calls and not server.tasks_[list_id] and not store.pending()
+
+
+def test_remote_changes_and_deletions_are_pulled(env):
+    server, store, engine, list_id = env
+    keep = server.seed_task(list_id, title="keep")
+    gone = server.seed_task(list_id, title="gone")
+    engine.sync()
+    server.update_task_raw(list_id, keep, {"title": "kept and renamed"})
+    server.remote_delete(list_id, gone)
+    report = engine.sync()
+    assert report.changed == 1 and report.removed == 1
+    assert [task.title for task in store.tasks(list_id)] == ["kept and renamed"]
+
+
+def test_pending_local_edit_is_not_overwritten(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="v1")
+    engine.sync()
+    engine.update_task(task_id, {"title": "local"})
+    server.update_task_raw(list_id, task_id, {"title": "remote"})
+    server.fail_next.append(GraphError(503, "ServiceUnavailable", "busy"))
+    report = engine.sync()  # push stops on 503, pull is skipped
+    assert store.task(task_id).title == "local" and len(store.pending()) == 1 and report.errors
+    engine.sync()
+    assert server.tasks_[list_id][task_id]["title"] == "local"  # last writer wins: the local edit
+    assert store.task(task_id).title == "local"
+
+
+def test_stale_delta_link_triggers_full_resync(env):
+    server, store, engine, list_id = env
+    vanished = server.seed_task(list_id, title="vanished")
+    engine.sync()
+    store.set_delta_link(list_id, "garbage")
+    del server.tasks_[list_id][vanished]  # removal the delta cannot report any more
+    server.seed_task(list_id, title="fresh")
+    report = engine.sync()
+    assert report.full_resyncs == 1
+    assert [task.title for task in store.tasks(list_id)] == ["fresh"]
+
+
+def test_update_on_missing_task_is_dropped(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.update_task(task_id, {"title": "edited"})
+    del server.tasks_[list_id][task_id]
+    report = engine.sync()
+    assert report.failed == 0 and not store.pending()
+
+
+def test_rejected_change_fails_after_three_attempts(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.update_task(task_id, {"title": "bad"})
+    for _ in range(3):
+        server.fail_next.append(GraphError(400, "invalidRequest", "nope"))
+        engine.sync()
+    assert not store.pending()
+    failed = store.failed()
+    assert len(failed) == 1 and failed[0].attempts == 3 and "nope" in failed[0].last_error
+
+
+def test_list_removed_remotely_takes_its_tasks(env):
+    server, store, engine, list_id = env
+    other = server.add_list("Other")
+    server.seed_task(other, title="x")
+    engine.sync()
+    del server.lists_[other]
+    engine.sync()
+    assert [item.name for item in store.lists()] == ["Tasks"]
+    assert store.tasks(other, include_done=True) == []
+
+
+def test_today_view(env):
+    server, store, engine, list_id = env
+
+    def due(day):
+        return format_graph_datetime(datetime(day.year, day.month, day.day, tzinfo=PARIS))
+
+    today = NOW.date()
+    server.seed_task(list_id, title="overdue", dueDateTime=due(today - timedelta(days=2)))
+    server.seed_task(list_id, title="due today", dueDateTime=due(today))
+    server.seed_task(list_id, title="tomorrow", dueDateTime=due(today + timedelta(days=1)))
+    server.seed_task(list_id, title="done today", dueDateTime=due(today), status="completed")
+    server.seed_task(
+        list_id,
+        title="reminder today",
+        isReminderOn=True,
+        reminderDateTime=format_graph_datetime(NOW.replace(hour=17)),
+    )
+    server.seed_task(
+        list_id,
+        title="reminder off",
+        isReminderOn=False,
+        reminderDateTime=format_graph_datetime(NOW.replace(hour=17)),
+    )
+    engine.sync()
+    titles = [task.title for _, task in store.today(NOW, PARIS)]
+    assert titles == ["overdue", "reminder today", "due today"]

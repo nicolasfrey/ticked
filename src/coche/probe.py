@@ -6,6 +6,7 @@
     coche-probe add LIST TITLE [--due YYYY-MM-DD] [--remind "YYYY-MM-DD HH:MM"] [--step TEXT ...]
     coche-probe raw LIST            # full JSON, to look for fields the docs do not list (My Day…)
     coche-probe delta LIST          # first round, then a second one with the delta link
+    coche-probe sync                # two-way sync into the local cache, then show the Today view
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ from zoneinfo import ZoneInfo
 
 from .auth import Auth, AuthError, NotSignedIn, data_dir, load_authority, load_client_id
 from .graph import GraphClient, GraphError
-from .models import new_task_payload
+from .models import local_due_date, new_task_payload
+from .store import Store
+from .sync import SyncEngine
 
 LOCAL = ZoneInfo("Europe/Paris")
 
@@ -59,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     p_raw.add_argument("list")
     p_delta = sub.add_parser("delta")
     p_delta.add_argument("list")
+    sub.add_parser("sync")
     args = parser.parse_args(argv)
 
     try:
@@ -109,6 +113,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"round 1: {len(first.changed)} changed, {len(first.removed)} removed")
             second = client.delta_tasks(list_id, first.delta_link)
             print(f"round 2: {len(second.changed)} changed, {len(second.removed)} removed")
+        elif args.command == "sync":
+            import time
+
+            store = Store(data_dir() / "coche.db")
+            engine = SyncEngine(store, client)
+            started = time.monotonic()
+            report = engine.sync()
+            print(f"sync in {time.monotonic() - started:.1f}s: {report}")
+            today = store.today(datetime.now(LOCAL), LOCAL)
+            print(f"Today: {len(today)} task(s)")
+            for list_id, task in today:
+                when = local_due_date(task.due, LOCAL)
+                remind = f" remind {_local(task.reminder)}" if task.reminder_on else ""
+                print(f"  - {task.title}  [{store.list_name(list_id)}] due {when or '-'}{remind}")
         return 0
     except NotSignedIn as exc:
         print(f"{exc} — run: coche-probe login", file=sys.stderr)

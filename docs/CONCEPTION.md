@@ -9,7 +9,7 @@ Un client Microsoft To Do pour **compte Microsoft personnel**, **Linux seulement
 
 - listes, tâches, **étapes** (checklistItems) ;
 - échéance, **rappel**, **répétition**, note, importance ;
-- **Ma journée** ;
+- **Aujourd'hui** (vue calculée, à la place de « Ma journée » absente de l'API) ;
 - rappels en notification **même fenêtre fermée** ;
 - **saisie rapide** par raccourci clavier.
 
@@ -54,10 +54,9 @@ Appli déclarée « comptes Microsoft personnels uniquement » : l'autorité doi
 (22:00 l'été, 23:00 l'hiver, la veille) ; une tâche qu'on vient de créer peut revenir en 00:00 UTC du jour même.
 Règle : convertir dans le fuseau de l'utilisateur et garder la date (`models.local_due_date`, testé).
 
-**« Ma journée »** : aucun moyen de la lire ni de l'écrire. Options à trancher avec nfrey :
-1. « Ma journée » locale au poste (comme l'officielle, mais non synchronisée avec le téléphone) ;
-2. vue « Aujourd'hui » calculée : échéance du jour, en retard, rappels du jour — synchronisée de fait ;
-3. les deux : vue calculée + épinglage local.
+**« Ma journée »** : aucun moyen de la lire ni de l'écrire. **Décision de nfrey (02/12/2026) : vue
+« Aujourd'hui » calculée seule** — tâches non terminées dues aujourd'hui ou en retard, ou dont le rappel tombe
+aujourd'hui. Pas d'épinglage local.
 
 ## Déclaration de l'appli chez Microsoft
 
@@ -67,8 +66,27 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
 ## Étapes
 
 1. Essai de faisabilité (CLI `coche-probe`) — **fait le 02/12/2026**
-2. Moteur de synchro (SQLite, hors ligne, delta) + tests
+2. Moteur de synchro (SQLite, hors ligne, delta) + tests — **fait le 02/12/2026** (voir ci-dessous)
 3. Interface GTK4/libadwaita
 4. Rappels en fond + notifications à actions
 5. Saisie rapide + langage naturel FR/EN
 6. Flatpak, CI GitHub Actions, Flathub, AUR, AppImage
+
+## Moteur de synchro (étape 2, 02/12/2026)
+
+- `store.py` : cache SQLite (`~/.local/share/coche/coche.db`, 0600). Les tâches sont gardées en JSON Graph brut
+  (étapes comprises) + colonnes d'index (statut, échéance, rappel). File `outbox` des modifications locales.
+- `sync.py` : toute modification s'applique d'abord en local et part dans la file (*local-first*). `sync()` envoie
+  la file dans l'ordre, puis tire les changements liste par liste par `delta`.
+  - tâche ou étape créée hors ligne : identifiant `local-…`, remplacé par celui du serveur à l'envoi (étapes appariées
+    par position), y compris dans les modifications encore en file ;
+  - tâche locale supprimée avant envoi : rien n'est envoyé ;
+  - tant qu'une tâche a des modifications en file, la copie serveur ne l'écrase pas ; ensuite **le dernier qui écrit
+    gagne** (pas de fusion champ par champ en v1) ;
+  - réseau coupé, 429 ou 5xx : on s'arrête et on garde la file ; 404 sur une modification : la cible n'existe plus,
+    on abandonne la modification ; autre refus : 3 essais puis état `failed` (à montrer dans l'interface) ;
+  - jeton delta périmé (400 constaté) : resynchro complète de la liste.
+- Constats réels : le delta renvoie les étapes sans `$expand` ; cocher ou ajouter une étape fait remonter la tâche.
+- Vue « Aujourd'hui » : `Store.today()`.
+- Mesures sur le vrai compte : première synchro 8 listes / 766 tâches en 10,5 s, synchro suivante 0,7 s.
+- Tests : faux serveur en mémoire (`tests/fake_server.py`) qui reproduit ces comportements ; 30 tests.

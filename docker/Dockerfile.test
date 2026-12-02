@@ -11,5 +11,5 @@ COPY src ./src
 RUN --mount=type=secret,id=ca,required=false \
     if [ -s /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; \
     pip install --no-cache-dir ".[test]" && pip uninstall -y coche
-ENV PYTHONPATH=/app/src
+ENV PYTHONPATH=/app/src:/app/tests
 CMD ["pytest", "-q"]

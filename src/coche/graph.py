@@ -120,11 +120,17 @@ class GraphClient:
     def tasks(self, list_id: str, *, expand_steps: bool = True) -> list[Task]:
         return [Task.from_graph(item) for item in self.raw_tasks(list_id, expand_steps=expand_steps)]
 
+    def create_task_raw(self, list_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._json("POST", f"/me/todo/lists/{list_id}/tasks", json=payload)
+
     def create_task(self, list_id: str, payload: dict[str, Any]) -> Task:
-        return Task.from_graph(self._json("POST", f"/me/todo/lists/{list_id}/tasks", json=payload))
+        return Task.from_graph(self.create_task_raw(list_id, payload))
+
+    def update_task_raw(self, list_id: str, task_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        return self._json("PATCH", f"/me/todo/lists/{list_id}/tasks/{task_id}", json=patch)
 
     def update_task(self, list_id: str, task_id: str, patch: dict[str, Any]) -> Task:
-        return Task.from_graph(self._json("PATCH", f"/me/todo/lists/{list_id}/tasks/{task_id}", json=patch))
+        return Task.from_graph(self.update_task_raw(list_id, task_id, patch))
 
     def delete_task(self, list_id: str, task_id: str) -> None:
         self._request("DELETE", f"/me/todo/lists/{list_id}/tasks/{task_id}")
@@ -138,9 +144,15 @@ class GraphClient:
         url = f"/me/todo/lists/{list_id}/tasks/{task_id}/checklistItems"
         return self._json("POST", url, json={"displayName": title})
 
-    def check_step(self, list_id: str, task_id: str, step_id: str, checked: bool = True) -> dict[str, Any]:
+    def update_step(self, list_id: str, task_id: str, step_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         url = f"/me/todo/lists/{list_id}/tasks/{task_id}/checklistItems/{step_id}"
-        return self._json("PATCH", url, json={"isChecked": checked})
+        return self._json("PATCH", url, json=patch)
+
+    def check_step(self, list_id: str, task_id: str, step_id: str, checked: bool = True) -> dict[str, Any]:
+        return self.update_step(list_id, task_id, step_id, {"isChecked": checked})
+
+    def delete_step(self, list_id: str, task_id: str, step_id: str) -> None:
+        self._request("DELETE", f"/me/todo/lists/{list_id}/tasks/{task_id}/checklistItems/{step_id}")
 
     # --- delta ----------------------------------------------------------------------------------------
 
