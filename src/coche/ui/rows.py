@@ -19,15 +19,16 @@ class SidebarRow(Gtk.ListBoxRow):
         super().__init__()
         self.item_id = item_id
         self.menu_button: Gtk.MenuButton | None = None
-        box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=6, margin_end=6)
+        # fixed height: rows with a ⋮ button must not be taller than the others
+        box = Gtk.Box(spacing=12, margin_start=6, margin_end=2, height_request=36)
         box.append(Gtk.Image.new_from_icon_name(icon))
-        label = Gtk.Label(label=title, xalign=0, hexpand=True, ellipsize=3)
+        label = Gtk.Label(label=title, xalign=0, hexpand=True, ellipsize=3, valign=Gtk.Align.CENTER)
         box.append(label)
-        counter = Gtk.Label(label=str(count) if count else "", width_chars=3, xalign=1)
+        counter = Gtk.Label(label=str(count) if count else "", width_chars=3, xalign=1, valign=Gtk.Align.CENTER)
         counter.add_css_class("dim-label")
         counter.add_css_class("numeric")
         box.append(counter)
-        slot = Gtk.Box(width_request=34)  # same column on every row, with or without a ⋮, so counts line up
+        slot = Gtk.Box(width_request=34, height_request=36, valign=Gtk.Align.CENTER)  # same column on every row, with or without a ⋮, so counts line up
         if menu is not None:  # list actions live on the list itself: ⋮ button and right click
             self.menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
                                               valign=Gtk.Align.CENTER, tooltip_text=_("List actions"))

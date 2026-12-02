@@ -60,6 +60,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.sidebar_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.sidebar_list.add_css_class("navigation-sidebar")
         self.sidebar_list.connect("row-selected", self._on_list_selected)
+        self.sidebar_list.set_header_func(self._sidebar_header)
         sidebar_header = Adw.HeaderBar()
         new_list = Gtk.Button(icon_name="list-add-symbolic", tooltip_text=_("New list"))
         new_list.connect("clicked", lambda _b: self._ask_name(_("New list"), "", _("Create"), self._create_list))
@@ -110,12 +111,12 @@ class MainWindow(Adw.ApplicationWindow):
 
         # one column, one width: the entry and the lists line up
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=12, margin_bottom=24,
-                         margin_start=12, margin_end=12)
+                         margin_start=18, margin_end=18)
         for widget in (self.new_task, self.preview, self.task_list, self.done_expander):
             column.append(widget)
         tasks_view = Adw.ToolbarView()
         tasks_view.add_top_bar(content_header)
-        tasks_view.set_content(Gtk.ScrolledWindow(child=Adw.Clamp(child=column, maximum_size=860), vexpand=True))
+        tasks_view.set_content(Gtk.ScrolledWindow(child=column, vexpand=True))  # full width
 
         # --- detail, as an overlay sidebar on the end side
         self.detail = TaskDetail(engine, self.zone, self._changed, self._close_detail, self.toast_undo,
@@ -242,7 +243,7 @@ class MainWindow(Adw.ApplicationWindow):
         now = datetime.now(self.zone)
         views = (
             (TODAY_ID, _("Today"), "weather-clear-symbolic", len(self.store.today(now, self.zone))),
-            (IMPORTANT_ID, _("Important"), "starred-symbolic", len(self.store.important())),
+            (IMPORTANT_ID, _("Important (view)"), "starred-symbolic", len(self.store.important())),
             (PLANNED_ID, _("Planned"), "x-office-calendar-symbolic", len(self.store.planned(self.zone))),
             (ALL_ID, _("All"), "view-list-bullet-symbolic", len(self.store.all_open())),
         )
@@ -252,9 +253,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.sidebar_list.append(row)
             if selected is None or view_id == self.current:
                 selected = row
-        separator = Gtk.ListBoxRow(selectable=False, activatable=False, child=Gtk.Separator(margin_top=6,
-                                                                                            margin_bottom=6))
-        self.sidebar_list.append(separator)
+
         for todo_list in self._visible_lists():
             icon = LIST_ICONS.get(todo_list.wellknown_name, "view-list-bullet-symbolic")
             menu = self._list_menu(todo_list.id) if todo_list.wellknown_name == "none" else None
@@ -268,6 +267,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.sidebar_list.select_row(selected)
         self.current = selected.item_id
 
+    @staticmethod
+    def _sidebar_header(row: Gtk.ListBoxRow, before: Gtk.ListBoxRow | None) -> None:
+        """A thin line between the computed views and the real lists."""
+        first_list = before is not None and getattr(before, "item_id", "") in SMART_VIEWS \
+            and getattr(row, "item_id", "") not in SMART_VIEWS
+        row.set_header(Gtk.Separator(margin_top=6, margin_bottom=6, margin_start=12, margin_end=12)
+                       if first_list else None)
+
     def _row(self, task, list_id, now, list_name=None) -> TaskRow:
         return TaskRow(task, list_id, self.zone, now, self._toggle_done, self._toggle_important, list_name)
 
@@ -279,7 +286,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.task_list.remove_all()
         views = {
             TODAY_ID: (_("Today"), lambda: self.store.today(now, self.zone)),
-            IMPORTANT_ID: (_("Important"), self.store.important),
+            IMPORTANT_ID: (_("Important (view)"), self.store.important),
             PLANNED_ID: (_("Planned"), lambda: self.store.planned(self.zone)),
             ALL_ID: (_("All"), self.store.all_open),
             SEARCH_ID: (_("Search"), lambda: self.store.search(self.search.get_text())),

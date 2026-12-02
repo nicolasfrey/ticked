@@ -410,3 +410,6 @@ msgstr "an(s)"
 
 msgid "“{title}” is now a task"
 msgstr "« {title} » est maintenant une tâche"
+
+msgid "Important (view)"
+msgstr "Important"
