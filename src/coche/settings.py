@@ -12,6 +12,8 @@ DEFAULTS: dict[str, Any] = {
     "times": {"morning": "09:00", "noon": "12:00", "afternoon": "14:00", "evening": "18:00"},
     "custom_presets": [],  # [{"label": "Pause café", "time": "10:30"}]
     "notifications": True,
+    "sticky_reminders": True,  # urgent notifications: stay on screen until clicked
+    "reminder_sound": True,
 }
 
 

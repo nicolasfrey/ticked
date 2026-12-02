@@ -413,3 +413,12 @@ msgstr "« {title} » est maintenant une tâche"
 
 msgid "Important (view)"
 msgstr "Important"
+
+msgid "Keep reminders on screen"
+msgstr "Garder les rappels à l'écran"
+
+msgid "Until you click them, instead of vanishing after a few seconds"
+msgstr "Jusqu'à ce que vous cliquiez, au lieu de disparaître après quelques secondes"
+
+msgid "Play a sound"
+msgstr "Jouer un son"

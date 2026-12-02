@@ -6,8 +6,9 @@ from collections.abc import Callable
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib, Gtk
 
+from .. import settings
 from ..i18n import _
 from ..store import Store
 
@@ -48,7 +49,12 @@ class ReminderWatcher:
         list_name = self.store.list_name(list_id) or ""
         when = task.reminder.astimezone(self.zone).strftime("%H:%M") if task.reminder else ""
         notification.set_body(f"⏰ {when} · {list_name}")
-        notification.set_priority(Gio.NotificationPriority.HIGH)
+        prefs = settings.load()
+        # URGENT: GNOME keeps the banner on screen until it is clicked (HIGH vanished after a few seconds, 02/12/2026)
+        notification.set_priority(Gio.NotificationPriority.URGENT if prefs.get("sticky_reminders", True)
+                                  else Gio.NotificationPriority.HIGH)
+        if prefs.get("reminder_sound", True):
+            self._ring()
         target = GLib.Variant.new_string(task.id)
 
         def action(name: str) -> str:  # "app.x('id')": works on every PyGObject version
@@ -59,6 +65,19 @@ class ReminderWatcher:
         notification.add_button(_("In 10 minutes"), action("app.snooze-task"))
         notification.add_button(_("In 1 hour"), action("app.snooze-hour-task"))
         self.app.send_notification(f"reminder-{task.id}", notification)
+
+    _player = None
+
+    def _ring(self) -> None:
+        """Freedesktop alarm sound through GTK's own media backend (no extra library)."""
+        sound = Gio.File.new_for_path("/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga")
+        if not sound.query_exists(None):
+            return
+        try:
+            ReminderWatcher._player = Gtk.MediaFile.new_for_file(sound)  # keep a reference while it plays
+            ReminderWatcher._player.play()
+        except GLib.Error:
+            pass
 
     def withdraw(self, task_id: str) -> None:
         self.app.withdraw_notification(f"reminder-{task_id}")

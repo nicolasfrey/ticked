@@ -74,6 +74,14 @@ class PreferencesDialog(Adw.PreferencesDialog):
         notify = Adw.SwitchRow(title=_("Reminder notifications"), active=prefs.get("notifications", True))
         notify.connect("notify::active", lambda row, _p: self._set("notifications", row.get_active()))
         general.add(notify)
+        sticky = Adw.SwitchRow(title=_("Keep reminders on screen"),
+                               subtitle=_("Until you click them, instead of vanishing after a few seconds"),
+                               active=prefs.get("sticky_reminders", True))
+        sticky.connect("notify::active", lambda row, _p: self._set("sticky_reminders", row.get_active()))
+        general.add(sticky)
+        sound = Adw.SwitchRow(title=_("Play a sound"), active=prefs.get("reminder_sound", True))
+        sound.connect("notify::active", lambda row, _p: self._set("reminder_sound", row.get_active()))
+        general.add(sound)
         flagged = Adw.SwitchRow(title=_("Show flagged emails list"),
                                 subtitle=_("Outlook's special list of flagged emails"),
                                 active=prefs.get("show_flagged_emails", False))
