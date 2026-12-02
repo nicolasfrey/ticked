@@ -422,3 +422,12 @@ msgstr "Jusqu'à ce que vous cliquiez, au lieu de disparaître après quelques s
 
 msgid "Play a sound"
 msgstr "Jouer un son"
+
+msgid "Reminders"
+msgstr "Rappels"
+
+msgid "Open Coche"
+msgstr "Ouvrir Coche"
+
+msgid "Quit Coche"
+msgstr "Quitter Coche"

@@ -25,7 +25,7 @@ from ..sync import SyncEngine  # noqa: E402
 from .prefs import PreferencesDialog  # noqa: E402
 from .reminders import ReminderWatcher  # noqa: E402
 from .sync_controller import SyncController  # noqa: E402
-from .tray import ICON_DIR, TrayIcon  # noqa: E402
+from .tray import ICON_DIR, MenuItem, TrayIcon  # noqa: E402
 from .window import MainWindow  # noqa: E402
 
 APP_ID = "io.github.nicolasfrey.Coche"
@@ -48,7 +48,7 @@ class CocheApp(Adw.Application):
         self.sync = SyncController(self.engine, self._sync_started, self._sync_finished, self._signed_out)
         self.reminders = ReminderWatcher(self, self.store, self.zone,
                                          lambda: settings.load().get("notifications", True), self._reminder_state)
-        self.tray = TrayIcon(self.show_window)
+        self.tray = TrayIcon(self.show_window, self._tray_menu)
 
         for name, handler in (("sync", self._action_sync), ("sign-out", self._action_sign_out),
                               ("about", self._action_about), ("preferences", self._action_preferences),
@@ -158,6 +158,26 @@ class CocheApp(Adw.Application):
             self.tray.update(True, _("Coche — {count} reminder(s)").format(count=len(fired)), body)
         else:
             self.tray.update(False, "Coche", _("{count} task(s) today").format(count=today))
+
+    def _tray_menu(self) -> list[MenuItem]:
+        """Right click on the icon next to the clock: what rings, what is due today, then the app."""
+        items: list[MenuItem] = []
+        ringing = [self.store.task(tid) for tid in self.reminders.unseen]
+        ringing = [task for task in ringing if task]
+        today = [task for _list_id, task in self.store.today(datetime.now(self.zone), self.zone)]
+        if ringing:
+            items.append(MenuItem(_("Reminders")))
+            items += [MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)) for task in ringing]
+            items.append(MenuItem(None))
+        rest = [task for task in today if task.id not in {t.id for t in ringing}]
+        if rest:
+            items.append(MenuItem(_("Today")))
+            items += [MenuItem("• " + task.title, lambda t=task.id: self._show_task(t)) for task in rest[:10]]
+            items.append(MenuItem(None))
+        items += [MenuItem(_("Open Coche"), self.show_window),
+                  MenuItem(_("Sync now"), self.sync.sync_now),
+                  MenuItem(_("Quit Coche"), self.quit)]
+        return items
 
     def _after_edit(self, task_id: str) -> None:
         self.reminders.withdraw(task_id)
