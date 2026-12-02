@@ -91,12 +91,17 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
         tray = Adw.PreferencesGroup(title=_("Icon next to the clock"),
                                     description=_("Its menu (right click) lists reminders that rang, then today's tasks"))
+        show_rem = Adw.SwitchRow(title=_("Show reminders that rang in the menu"),
+                                 active=prefs.get("tray_show_reminders", True))
+        show_rem.connect("notify::active", lambda row, _p: self._set("tray_show_reminders", row.get_active()))
+        tray.add(show_rem)
         show_today = Adw.SwitchRow(title=_("Show today's tasks in the menu"),
                                    active=prefs.get("tray_show_today", True))
         show_today.connect("notify::active", lambda row, _p: self._set("tray_show_today", row.get_active()))
         tray.add(show_today)
         max_items = Adw.SpinRow.new_with_range(1, 20, 1)
         max_items.set_title(_("Tasks shown at most"))
+        max_items.set_subtitle(_("Per section; beyond, “N more…” opens Coche"))
         max_items.set_value(prefs.get("tray_max_items", 5))
         max_items.connect("notify::value", lambda row, _p: self._set("tray_max_items", int(row.get_value())))
         tray.add(max_items)

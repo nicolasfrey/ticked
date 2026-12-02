@@ -225,11 +225,15 @@ class TaskDetail(Gtk.Box):
         page.add(main)
 
         self._steps_group = Adw.PreferencesGroup(title=_("Steps"))
+        # hand-made rows: check box, text and ⋮ on one line, the "+" of the last row in the check box column
+        self._steps_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self._steps_list.add_css_class("boxed-list")
+        self._steps_group.add(self._steps_list)
         self._step_rows: list[Gtk.Widget] = []
-        self._new_step = Adw.EntryRow(title=_("Add a step"))
-        self._new_step.add_prefix(Gtk.Image.new_from_icon_name("list-add-symbolic"))
-        self._new_step.connect("entry-activated", self._add_step)
-        self._steps_group.add(self._new_step)
+        self._new_step = Gtk.Entry(placeholder_text=_("Add a step"), hexpand=True, has_frame=False)
+        self._new_step.connect("activate", self._add_step)
+        self._new_step_row = self._step_line(Gtk.Image.new_from_icon_name("list-add-symbolic"), self._new_step, None)
+        self._steps_list.append(self._new_step_row)
         page.add(self._steps_group)
 
         dates = Adw.PreferencesGroup(title=_("Dates"))
@@ -335,16 +339,17 @@ class TaskDetail(Gtk.Box):
         self._important.set_active(task.importance == "high")
 
         for row in self._step_rows:
-            self._steps_group.remove(row)
+            self._steps_list.remove(row)
         self._step_rows = []
-        self._steps_group.remove(self._new_step)
         for step in task.steps:
             if step.id in self._hidden_steps:
                 continue
-            row = Adw.EntryRow(text=step.title, show_apply_button=True)
-            check = Gtk.CheckButton(active=step.checked, valign=Gtk.Align.CENTER, tooltip_text=_("Done"))
+            check = Gtk.CheckButton(active=step.checked, tooltip_text=_("Done"))
             check.connect("toggled", self._check_step, step.id)
-            row.add_prefix(check)
+            text = Gtk.EditableLabel(text=step.title, hexpand=True, tooltip_text=_("Click to rename"))
+            if step.checked:
+                text.add_css_class("dim-label")
+            text.connect("notify::editing", self._rename_step, step.id)
             menu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=4, margin_bottom=4,
                            margin_start=4, margin_end=4)
             popover = Gtk.Popover(child=menu)
@@ -359,11 +364,9 @@ class TaskDetail(Gtk.Box):
             more = Gtk.MenuButton(icon_name="view-more-symbolic", valign=Gtk.Align.CENTER, popover=popover,
                                   tooltip_text=_("Step actions"))
             more.add_css_class("flat")
-            row.add_suffix(more)
-            row.connect("apply", self._rename_step, step.id)
-            self._steps_group.add(row)
+            row = self._step_line(check, text, more)
+            self._steps_list.insert(row, len(self._step_rows))
             self._step_rows.append(row)
-        self._steps_group.add(self._new_step)
 
         self._due.show_value(local_due_date(task.due, self.zone))
         self._reminder.show_value(task.reminder.astimezone(self.zone) if task.reminder_on and task.reminder else None)
@@ -633,7 +636,7 @@ class TaskDetail(Gtk.Box):
         if text != (raw.get("body") or {}).get("content", ""):
             self._edit({"body": {"content": text, "contentType": "text"}})
 
-    def _add_step(self, row: Adw.EntryRow) -> None:
+    def _add_step(self, row: Gtk.Entry) -> None:
         title = row.get_text().strip()
         if title and self.task_id:
             self.engine.add_step(self.task_id, title)
@@ -642,9 +645,27 @@ class TaskDetail(Gtk.Box):
             self.reload()
             row.grab_focus()
 
-    def _rename_step(self, row: Adw.EntryRow, step_id: str) -> None:
-        title = row.get_text().strip()
-        if title and self.task_id:
+    @staticmethod
+    def _step_line(lead: Gtk.Widget, body: Gtk.Widget, tail: Gtk.Widget | None) -> Gtk.ListBoxRow:
+        box = Gtk.Box(spacing=12, margin_start=12, margin_end=6, height_request=48)
+        holder = Gtk.Box(width_request=24, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        lead.set_halign(Gtk.Align.CENTER)
+        lead.set_valign(Gtk.Align.CENTER)
+        holder.append(lead)
+        box.append(holder)
+        body.set_valign(Gtk.Align.CENTER)
+        box.append(body)
+        if tail is not None:
+            box.append(tail)
+        return Gtk.ListBoxRow(child=box, activatable=False)
+
+    def _rename_step(self, label: Gtk.EditableLabel, _pspec, step_id: str) -> None:
+        if label.get_editing():
+            return  # wait until editing ends
+        title = label.get_text().strip()
+        raw = self.engine.store.raw_task(self.task_id) if self.task_id else None
+        current = next((i.get("displayName") for i in (raw or {}).get("checklistItems", []) if i["id"] == step_id), None)
+        if title and title != current and self.task_id:
             self.engine.rename_step(self.task_id, step_id, title)
             self._on_changed()
 

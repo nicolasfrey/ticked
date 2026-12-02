@@ -24,7 +24,7 @@ class SidebarRow(Gtk.ListBoxRow):
         box.append(Gtk.Image.new_from_icon_name(icon))
         label = Gtk.Label(label=title, xalign=0, hexpand=True, ellipsize=3, valign=Gtk.Align.CENTER)
         box.append(label)
-        counter = Gtk.Label(label=str(count) if count else "", xalign=1, valign=Gtk.Align.CENTER)
+        counter = Gtk.Label(label=str(count) if count else "", xalign=0.5, valign=Gtk.Align.CENTER)
         counter.add_css_class("dim-label")
         counter.add_css_class("numeric")
         # one column for the count and the ⋮: the count shows, the ⋮ takes its place while the pointer is over the row
@@ -33,7 +33,7 @@ class SidebarRow(Gtk.ListBoxRow):
         slot.add_named(counter, "count")
         if menu is not None:  # list actions live on the list itself: ⋮ on hover and right click
             self.menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
-                                              halign=Gtk.Align.END, tooltip_text=_("List actions"))
+                                              halign=Gtk.Align.CENTER, tooltip_text=_("List actions"))
             self.menu_button.add_css_class("flat")
             self.menu_button.add_css_class("circular")
             slot.add_named(self.menu_button, "menu")

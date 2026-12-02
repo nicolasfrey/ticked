@@ -75,6 +75,10 @@ class CocheApp(Adw.Application):
         Adw.Application.do_startup(self)
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(ICON_DIR)
         Gtk.Window.set_default_icon_name(APP_ID)
+        css = Gtk.CssProvider()
+        css.load_from_string(".open-task { background-color: alpha(@accent_bg_color, 0.25); }")
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.hold()  # stay alive for reminders when the window is closed; Quit ends it
         self._held = True
         self.tray.start()
@@ -160,24 +164,27 @@ class CocheApp(Adw.Application):
             self.tray.update(False, "Coche", _("{count} task(s) today").format(count=today))
 
     def _tray_menu(self) -> list[MenuItem]:
-        """Right click on the icon next to the clock: what rings, what is due today (short), then the app."""
+        """Right click on the icon next to the clock: reminders that rang, today's tasks (short), then the app.
+        What shows and how many entries are preferences."""
         prefs = settings.load()
         limit = max(1, int(prefs.get("tray_max_items", 5)))
         items: list[MenuItem] = []
         ringing = [task for task in (self.store.task(tid) for tid in self.reminders.unseen) if task]
-        for task in ringing[:limit]:
-            items.append(MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)))
+        if prefs.get("tray_show_reminders", True) and ringing:
+            items.append(MenuItem(_("Reminders")))
+            items += [MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)) for task in ringing[:limit]]
+            if len(ringing) > limit:
+                items.append(MenuItem(_("{count} more…").format(count=len(ringing) - limit), self.show_window))
+            items.append(MenuItem(None))
         if prefs.get("tray_show_today", True):
             seen = {task.id for task in ringing}
             today = [task for _l, task in self.store.today(datetime.now(self.zone), self.zone) if task.id not in seen]
-            room = max(0, limit - len(items))
-            for task in today[:room]:
-                items.append(MenuItem(task.title, lambda t=task.id: self._show_task(t)))
-            hidden = len(today) - min(room, len(today)) + max(0, len(ringing) - limit)
-            if hidden > 0:
-                items.append(MenuItem(_("{count} more…").format(count=hidden), self.show_window))
-        if items:
-            items.append(MenuItem(None))
+            if today:
+                items.append(MenuItem(_("Today")))
+                items += [MenuItem(task.title, lambda t=task.id: self._show_task(t)) for task in today[:limit]]
+                if len(today) > limit:
+                    items.append(MenuItem(_("{count} more…").format(count=len(today) - limit), self.show_window))
+                items.append(MenuItem(None))
         items += [MenuItem(_("Open Coche"), self.show_window),
                   MenuItem(_("Sync now"), self.sync.sync_now),
                   MenuItem(_("Quit Coche"), self.quit)]

@@ -96,14 +96,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview.add_css_class("dim-label")
         self.preview.add_css_class("caption")
 
-        self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, margin_top=12)
+        # no GTK selection: it follows the keyboard focus and lit the first row after a refresh
+        self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=12)
         self.task_list.add_css_class("boxed-list")
         self.task_list.connect("row-activated", self._on_task_activated)
         placeholder = Adw.StatusPage(icon_name="object-select-symbolic", title=_("Nothing to do"))
         placeholder.add_css_class("compact")
         self.task_list.set_placeholder(placeholder)
         self.done_expander = Gtk.Expander(label=_("Completed"), margin_top=18)
-        self.done_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, margin_top=6)
+        self.done_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=6)
         self.done_list.add_css_class("boxed-list")
         self.done_list.connect("row-activated", self._on_task_activated)
         self.done_expander.set_child(self.done_list)
@@ -341,6 +342,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.split.set_show_content(True)
 
     def _on_task_activated(self, _box: Gtk.ListBox, row: TaskRow) -> None:
+        if self.detail_split.get_show_sidebar() and self.detail.task_id == row.task_id:
+            self._close_detail()  # second click on the open task: hide the details
+            return
         self.detail.show_task(row.task_id)
         self.detail_split.set_show_sidebar(True)
         self._mark_open_task()
@@ -349,16 +353,14 @@ class MainWindow(Adw.ApplicationWindow):
         """Highlight the task shown in the detail pane, in whichever list holds it."""
         open_id = self.detail.task_id if self.detail_split.get_show_sidebar() else None
         for box in (self.task_list, self.done_list):
-            target = None
             row = box.get_first_child()
             while row is not None:
-                if isinstance(row, TaskRow) and row.task_id == open_id:
-                    target = row
+                if isinstance(row, TaskRow):
+                    if row.task_id == open_id:
+                        row.add_css_class("open-task")
+                    else:
+                        row.remove_css_class("open-task")
                 row = row.get_next_sibling()
-            if target is not None:
-                box.select_row(target)
-            else:
-                box.unselect_all()
 
     def _close_detail(self) -> None:
         self.detail.task_id = None

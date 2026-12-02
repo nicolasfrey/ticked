@@ -446,3 +446,12 @@ msgstr "Afficher les tâches du jour dans le menu"
 
 msgid "Tasks shown at most"
 msgstr "Nombre de tâches affichées au maximum"
+
+msgid "Show reminders that rang in the menu"
+msgstr "Afficher les rappels en cours dans le menu"
+
+msgid "Per section; beyond, “N more…” opens Coche"
+msgstr "Par section ; au-delà, « N de plus… » ouvre Coche"
+
+msgid "Click to rename"
+msgstr "Cliquer pour renommer"
