@@ -204,7 +204,7 @@ class TaskDetail(Gtk.Box):
         self._hidden_steps: set[str] = set()
 
         toolbar = Adw.ToolbarView(vexpand=True)
-        header = Adw.HeaderBar(show_title=False, show_end_title_buttons=False)
+        header = Adw.HeaderBar(show_title=False)  # keeps the window buttons when the pane is open
         close = Gtk.Button(icon_name="go-next-symbolic", tooltip_text=_("Hide details"))
         close.connect("clicked", lambda _b: on_close())
         header.pack_start(close)
