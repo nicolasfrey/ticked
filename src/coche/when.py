@@ -83,10 +83,15 @@ def reminder_presets(now: datetime, times: dict[str, str] | None = None,
         Preset("in-1h", rounded(timedelta(hours=1))),
         Preset("in-3h", rounded(timedelta(hours=3))) if rounded(timedelta(hours=3)).date() == today else None,
     ]
-    for key in ("noon", "afternoon", "evening"):
+    # each part of the day: today while it is still ahead, otherwise tomorrow ("ce soir" -> "demain soir")
+    parts = []
+    for key in ("morning", "noon", "afternoon", "evening"):
         moment = today_at(key)
-        candidates.append(Preset(key, moment) if moment else None)
-    candidates.append(Preset("tomorrow", datetime.combine(today + timedelta(days=1), t["morning"], tz)))
+        if moment:
+            parts.append(Preset(f"{key}-today", moment))
+        else:
+            parts.append(Preset(f"{key}-tomorrow", datetime.combine(today + timedelta(days=1), t[key], tz)))
+    candidates += sorted(parts, key=lambda preset: preset.moment)
     if today.weekday() < 4:
         candidates.append(Preset("weekend", datetime.combine(this_weekend(today), t["morning"], tz)))
     candidates.append(Preset("next-week", datetime.combine(next_monday(today), t["morning"], tz)))

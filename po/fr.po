@@ -244,7 +244,7 @@ msgid "Afternoon"
 msgstr "Après-midi"
 
 msgid "At noon"
-msgstr "À midi"
+msgstr "Ce midi"
 
 msgid "Coche — {count} reminder(s)"
 msgstr "Coche — {count} rappel(s)"
@@ -467,3 +467,18 @@ msgstr "Fenêtre ouverte : toutes les (secondes)"
 
 msgid "Window closed: every (minutes)"
 msgstr "Fenêtre fermée : toutes les (minutes)"
+
+msgid "This morning"
+msgstr "Ce matin"
+
+msgid "Tomorrow morning"
+msgstr "Demain matin"
+
+msgid "Tomorrow noon"
+msgstr "Demain midi"
+
+msgid "Tomorrow afternoon"
+msgstr "Demain après-midi"
+
+msgid "Tomorrow evening"
+msgstr "Demain soir"

@@ -47,9 +47,14 @@ def preset_labels() -> dict[str, str]:
     return {
         "in-1h": _("In 1 hour"),
         "in-3h": _("In 3 hours"),
-        "noon": _("At noon"),
-        "afternoon": _("This afternoon"),
-        "evening": _("Tonight"),
+        "morning-today": _("This morning"),
+        "noon-today": _("At noon"),
+        "afternoon-today": _("This afternoon"),
+        "evening-today": _("Tonight"),
+        "morning-tomorrow": _("Tomorrow morning"),
+        "noon-tomorrow": _("Tomorrow noon"),
+        "afternoon-tomorrow": _("Tomorrow afternoon"),
+        "evening-tomorrow": _("Tomorrow evening"),
         "tomorrow": _("Tomorrow"),
         "weekend": _("This weekend"),
         "next-week": _("Next week"),
@@ -79,8 +84,18 @@ class WhenRow(Adw.ActionRow):
         self._value: datetime | date | None = None
 
         self._stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False)
+        presets_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if with_time:  # small gear in the corner instead of a full "Manage shortcuts…" line
+            gear = Gtk.Button(icon_name="emblem-system-symbolic", halign=Gtk.Align.END,
+                              tooltip_text=_("Manage shortcuts…"))
+            gear.add_css_class("flat")
+            gear.add_css_class("circular")
+            gear.connect("clicked", lambda _b: (self._popover.popdown(),
+                                                self.activate_action("app.preferences", None)))
+            presets_page.append(gear)
         self._presets_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        self._stack.add_named(self._presets_box, "presets")
+        presets_page.append(self._presets_box)
+        self._stack.add_named(presets_page, "presets")
 
         custom = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self._calendar = Gtk.Calendar()
@@ -151,11 +166,7 @@ class WhenRow(Adw.ActionRow):
             remove = self._choice(_("Remove"), "", lambda: self._on_change(None))
             remove.add_css_class("error")
             self._presets_box.append(remove)
-        if self._with_time:
-            manage = self._choice(_("Manage shortcuts…"), "",
-                                  lambda: self.activate_action("app.preferences", None))
-            manage.add_css_class("dim-label")
-            self._presets_box.append(manage)
+
 
     def _show_custom(self) -> None:
         base = self._value or datetime.now(self._zone)

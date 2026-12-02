@@ -68,10 +68,10 @@ def test_reminder_presets_wednesday_morning():
     presets = {p.key: p.moment for p in reminder_presets(WED)}
     assert presets["in-1h"] == datetime(2026, 12, 2, 12, 20, tzinfo=PARIS)
     assert presets["in-3h"] == datetime(2026, 12, 2, 14, 20, tzinfo=PARIS)
-    assert presets["noon"] == at(date(2026, 12, 2), 12)
-    assert presets["afternoon"] == at(date(2026, 12, 2), 14)
-    assert presets["evening"] == at(date(2026, 12, 2), 18)
-    assert presets["tomorrow"] == at(date(2026, 12, 3), 9)
+    assert presets["noon-today"] == at(date(2026, 12, 2), 12)
+    assert presets["afternoon-today"] == at(date(2026, 12, 2), 14)
+    assert presets["evening-today"] == at(date(2026, 12, 2), 18)
+    assert presets["morning-tomorrow"] == at(date(2026, 12, 3), 9)
     assert presets["weekend"] == at(date(2026, 12, 5), 9)
     assert presets["next-week"] == at(date(2026, 12, 7), 9)
 
@@ -87,15 +87,23 @@ def test_presets_use_configured_times_and_custom_ones():
     presets = reminder_presets(WED, {"morning": "07:30", "evening": "19h00"},
                                [{"label": "Pause café", "time": "10:30"}, {"label": "Goûter", "time": "16:15"}])
     by_key = {p.key: p for p in presets}
-    assert by_key["tomorrow"].moment == at(date(2026, 12, 3), 7, 30)
-    assert by_key["evening"].moment == at(date(2026, 12, 2), 19)
+    assert by_key["morning-tomorrow"].moment == at(date(2026, 12, 3), 7, 30)
+    assert by_key["evening-today"].moment == at(date(2026, 12, 2), 19)
     custom = [(p.label, p.moment) for p in presets if p.key == "custom"]
     assert custom == [("Pause café", at(date(2026, 12, 3), 10, 30)), ("Goûter", at(date(2026, 12, 2), 16, 15))]
 
 
 def test_reminder_presets_late_friday():
     friday_night = datetime(2026, 12, 4, 22, 0, tzinfo=PARIS)
-    assert [p.key for p in reminder_presets(friday_night)] == ["in-1h", "tomorrow", "next-week"]
+    assert [p.key for p in reminder_presets(friday_night)] == [
+        "in-1h", "morning-tomorrow", "noon-tomorrow", "afternoon-tomorrow", "evening-tomorrow", "next-week"]
+
+
+def test_evening_passed_becomes_tomorrow_evening():
+    at_1835 = datetime(2026, 12, 2, 18, 35, tzinfo=PARIS)
+    keys = [p.key for p in reminder_presets(at_1835)]
+    assert "evening-today" not in keys and "evening-tomorrow" in keys
+    assert keys.index("morning-tomorrow") < keys.index("noon-tomorrow") < keys.index("evening-tomorrow")
 
 
 @pytest.mark.parametrize("text, expected", [
