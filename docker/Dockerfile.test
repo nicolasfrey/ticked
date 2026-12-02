@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+# Test and probe image: nothing is installed on the host.
+#   docker build -f docker/Dockerfile.test -t coche-test .
+#   docker run --rm -v "$PWD":/app coche-test pytest -q
+# Behind a TLS-intercepting proxy, hand the host CA bundle over as a build secret (never copied into the image):
+#   docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -f docker/Dockerfile.test -t coche-test .
+FROM python:3.13-slim
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN --mount=type=secret,id=ca,required=false \
+    if [ -s /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; \
+    pip install --no-cache-dir ".[test]" && pip uninstall -y coche
+ENV PYTHONPATH=/app/src
+CMD ["pytest", "-q"]

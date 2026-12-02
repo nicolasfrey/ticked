@@ -1,0 +1,158 @@
+"""Thin Microsoft Graph client for the To Do endpoints."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from .models import Task, TodoList
+
+GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
+TokenProvider = Callable[[bool], str]  # force_refresh -> access token
+
+
+class GraphError(Exception):
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(f"{status} {code}: {message}")
+        self.status = status
+        self.code = code
+        self.message = message
+
+
+@dataclass
+class DeltaPage:
+    """Result of a delta round: changed items, removed ids and the link for the next round."""
+
+    changed: list[dict[str, Any]] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    delta_link: str | None = None
+
+
+class GraphClient:
+    MAX_RETRIES = 4
+
+    def __init__(
+        self,
+        token_provider: TokenProvider,
+        *,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        timeout: float = 30.0,
+    ) -> None:
+        self._token_provider = token_provider
+        self._sleep = sleep
+        self._http = httpx.Client(base_url=GRAPH_ROOT, transport=transport, timeout=timeout)
+
+    def close(self) -> None:
+        self._http.close()
+
+    # --- plumbing -------------------------------------------------------------------------------------
+
+    def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        refreshed = False
+        attempt = 0
+        while True:
+            headers = {"Authorization": f"Bearer {self._token_provider(refreshed)}"}
+            response = self._http.request(method, url, headers=headers, **kwargs)
+            if response.status_code == 401 and not refreshed:
+                refreshed = True
+                continue
+            if response.status_code in (429, 503, 504) and attempt < self.MAX_RETRIES:
+                attempt += 1
+                self._sleep(self._retry_delay(response, attempt))
+                continue
+            if response.is_error:
+                raise self._error(response)
+            return response
+
+    @staticmethod
+    def _retry_delay(response: httpx.Response, attempt: int) -> float:
+        header = response.headers.get("Retry-After")
+        if header and header.isdigit():
+            return float(header)
+        return float(2**attempt)
+
+    @staticmethod
+    def _error(response: httpx.Response) -> GraphError:
+        try:
+            error = response.json().get("error", {})
+        except ValueError:
+            error = {}
+        return GraphError(response.status_code, error.get("code", "unknown"), error.get("message", response.text[:200]))
+
+    def _json(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
+        response = self._request(method, url, **kwargs)
+        return response.json() if response.content else {}
+
+    def _paged(self, url: str, params: dict[str, str] | None = None) -> Iterator[dict[str, Any]]:
+        page = self._json("GET", url, params=params)
+        while True:
+            yield from page.get("value", [])
+            next_link = page.get("@odata.nextLink")
+            if not next_link:
+                return
+            page = self._json("GET", next_link)
+
+    # --- lists ----------------------------------------------------------------------------------------
+
+    def lists(self) -> list[TodoList]:
+        return [TodoList.from_graph(item) for item in self._paged("/me/todo/lists")]
+
+    def raw_lists(self) -> list[dict[str, Any]]:
+        return list(self._paged("/me/todo/lists"))
+
+    def create_list(self, name: str) -> TodoList:
+        return TodoList.from_graph(self._json("POST", "/me/todo/lists", json={"displayName": name}))
+
+    # --- tasks ----------------------------------------------------------------------------------------
+
+    def raw_tasks(self, list_id: str, *, expand_steps: bool = True) -> list[dict[str, Any]]:
+        params = {"$expand": "checklistItems"} if expand_steps else None
+        return list(self._paged(f"/me/todo/lists/{list_id}/tasks", params))
+
+    def tasks(self, list_id: str, *, expand_steps: bool = True) -> list[Task]:
+        return [Task.from_graph(item) for item in self.raw_tasks(list_id, expand_steps=expand_steps)]
+
+    def create_task(self, list_id: str, payload: dict[str, Any]) -> Task:
+        return Task.from_graph(self._json("POST", f"/me/todo/lists/{list_id}/tasks", json=payload))
+
+    def update_task(self, list_id: str, task_id: str, patch: dict[str, Any]) -> Task:
+        return Task.from_graph(self._json("PATCH", f"/me/todo/lists/{list_id}/tasks/{task_id}", json=patch))
+
+    def delete_task(self, list_id: str, task_id: str) -> None:
+        self._request("DELETE", f"/me/todo/lists/{list_id}/tasks/{task_id}")
+
+    def complete_task(self, list_id: str, task_id: str) -> Task:
+        return self.update_task(list_id, task_id, {"status": "completed"})
+
+    # --- steps ----------------------------------------------------------------------------------------
+
+    def add_step(self, list_id: str, task_id: str, title: str) -> dict[str, Any]:
+        url = f"/me/todo/lists/{list_id}/tasks/{task_id}/checklistItems"
+        return self._json("POST", url, json={"displayName": title})
+
+    def check_step(self, list_id: str, task_id: str, step_id: str, checked: bool = True) -> dict[str, Any]:
+        url = f"/me/todo/lists/{list_id}/tasks/{task_id}/checklistItems/{step_id}"
+        return self._json("PATCH", url, json={"isChecked": checked})
+
+    # --- delta ----------------------------------------------------------------------------------------
+
+    def delta_tasks(self, list_id: str, delta_link: str | None = None) -> DeltaPage:
+        """Follow a delta round to its end. Pass the previous ``delta_link`` to get only what changed."""
+        page = self._json("GET", delta_link or f"/me/todo/lists/{list_id}/tasks/delta")
+        result = DeltaPage()
+        while True:
+            for item in page.get("value", []):
+                if "@removed" in item:
+                    result.removed.append(item["id"])
+                else:
+                    result.changed.append(item)
+            if "@odata.nextLink" in page:
+                page = self._json("GET", page["@odata.nextLink"])
+                continue
+            result.delta_link = page.get("@odata.deltaLink")
+            return result

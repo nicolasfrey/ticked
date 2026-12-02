@@ -1,0 +1,153 @@
+"""Plain data objects mirroring the Microsoft Graph To Do resources."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+# Graph mostly returns "UTC"; a few Windows zone names may show up when a task was written by a Windows client.
+_WINDOWS_ZONES = {
+    "UTC": "UTC",
+    "Romance Standard Time": "Europe/Paris",
+    "W. Europe Standard Time": "Europe/Berlin",
+    "GMT Standard Time": "Europe/London",
+    "Pacific Standard Time": "America/Los_Angeles",
+    "Eastern Standard Time": "America/New_York",
+}
+
+
+def _zone(name: str | None) -> ZoneInfo | timezone:
+    if not name:
+        return timezone.utc
+    try:
+        return ZoneInfo(_WINDOWS_ZONES.get(name, name))
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone.utc
+
+
+def parse_graph_datetime(value: dict[str, Any] | None) -> datetime | None:
+    """Parse a Graph ``dateTimeTimeZone`` object into an aware datetime."""
+    if not value or not value.get("dateTime"):
+        return None
+    raw: str = value["dateTime"]
+    if "." in raw:  # Graph sends 7 fractional digits, Python accepts at most 6
+        head, frac = raw.split(".", 1)
+        raw = f"{head}.{frac[:6]}"
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_zone(value.get("timeZone")))
+    return parsed
+
+
+def format_graph_datetime(moment: datetime) -> dict[str, str]:
+    """Serialise an aware datetime as a Graph ``dateTimeTimeZone`` in UTC."""
+    if moment.tzinfo is None:
+        raise ValueError("naive datetime: attach a time zone before sending it to Graph")
+    utc = moment.astimezone(timezone.utc)
+    return {"dateTime": utc.strftime("%Y-%m-%dT%H:%M:%S.0000000"), "timeZone": "UTC"}
+
+
+def parse_graph_timestamp(value: str | None) -> datetime | None:
+    """Parse an ISO 8601 timestamp such as ``createdDateTime`` (always UTC, ``Z`` suffix)."""
+    if not value:
+        return None
+    return parse_graph_datetime({"dateTime": value.rstrip("Z"), "timeZone": "UTC"})
+
+
+@dataclass
+class TodoList:
+    id: str
+    name: str
+    is_owner: bool = True
+    is_shared: bool = False
+    wellknown_name: str = "none"  # "defaultList", "flaggedEmails" or "none"
+
+    @classmethod
+    def from_graph(cls, data: dict[str, Any]) -> TodoList:
+        return cls(
+            id=data["id"],
+            name=data.get("displayName", ""),
+            is_owner=data.get("isOwner", True),
+            is_shared=data.get("isShared", False),
+            wellknown_name=data.get("wellknownListName", "none"),
+        )
+
+
+@dataclass
+class Step:
+    id: str
+    title: str
+    checked: bool = False
+
+    @classmethod
+    def from_graph(cls, data: dict[str, Any]) -> Step:
+        return cls(id=data["id"], title=data.get("displayName", ""), checked=data.get("isChecked", False))
+
+
+@dataclass
+class Task:
+    id: str
+    title: str
+    status: str = "notStarted"
+    importance: str = "normal"
+    note: str = ""
+    due: datetime | None = None
+    reminder: datetime | None = None
+    reminder_on: bool = False
+    recurrence: dict[str, Any] | None = None
+    categories: list[str] = field(default_factory=list)
+    steps: list[Step] = field(default_factory=list)
+    created: datetime | None = None
+    modified: datetime | None = None
+    completed: datetime | None = None
+
+    @property
+    def done(self) -> bool:
+        return self.status == "completed"
+
+    @classmethod
+    def from_graph(cls, data: dict[str, Any]) -> Task:
+        body = data.get("body") or {}
+        return cls(
+            id=data["id"],
+            title=data.get("title", ""),
+            status=data.get("status", "notStarted"),
+            importance=data.get("importance", "normal"),
+            note=body.get("content", ""),  # may be HTML when contentType is "html"; handled by the UI later
+            due=parse_graph_datetime(data.get("dueDateTime")),
+            reminder=parse_graph_datetime(data.get("reminderDateTime")),
+            reminder_on=data.get("isReminderOn", False),
+            recurrence=data.get("recurrence"),
+            categories=list(data.get("categories") or []),
+            steps=[Step.from_graph(item) for item in data.get("checklistItems") or []],
+            created=parse_graph_timestamp(data.get("createdDateTime")),
+            modified=parse_graph_timestamp(data.get("lastModifiedDateTime")),
+            completed=parse_graph_datetime(data.get("completedDateTime")),
+        )
+
+
+def new_task_payload(
+    title: str,
+    *,
+    due: datetime | None = None,
+    reminder: datetime | None = None,
+    note: str | None = None,
+    importance: str | None = None,
+    steps: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build the JSON body for ``POST /me/todo/lists/{id}/tasks``."""
+    payload: dict[str, Any] = {"title": title}
+    if due is not None:
+        payload["dueDateTime"] = format_graph_datetime(due)
+    if reminder is not None:
+        payload["reminderDateTime"] = format_graph_datetime(reminder)
+        payload["isReminderOn"] = True
+    if note:
+        payload["body"] = {"content": note, "contentType": "text"}
+    if importance:
+        payload["importance"] = importance
+    if steps:
+        payload["checklistItems"] = [{"displayName": step} for step in steps]
+    return payload

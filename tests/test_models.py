@@ -1,0 +1,79 @@
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from coche.models import Task, format_graph_datetime, new_task_payload, parse_graph_datetime
+
+PARIS = ZoneInfo("Europe/Paris")
+
+
+def test_parse_seven_fraction_digits_in_utc():
+    parsed = parse_graph_datetime({"dateTime": "2026-12-02T08:30:00.0000000", "timeZone": "UTC"})
+    assert parsed == datetime(2026, 12, 2, 8, 30, tzinfo=timezone.utc)
+
+
+def test_parse_windows_zone_name():
+    parsed = parse_graph_datetime({"dateTime": "2026-12-02T00:00:00.0000000", "timeZone": "Romance Standard Time"})
+    assert parsed.utcoffset().total_seconds() == 3600
+
+
+def test_parse_unknown_zone_falls_back_to_utc():
+    parsed = parse_graph_datetime({"dateTime": "2026-12-02T00:00:00", "timeZone": "Nowhere/Land"})
+    assert parsed.tzinfo == timezone.utc
+
+
+def test_parse_missing_value():
+    assert parse_graph_datetime(None) is None
+    assert parse_graph_datetime({}) is None
+
+
+def test_format_converts_to_utc():
+    moment = datetime(2026, 12, 2, 9, 15, tzinfo=PARIS)
+    assert format_graph_datetime(moment) == {"dateTime": "2026-12-02T08:15:00.0000000", "timeZone": "UTC"}
+
+
+def test_format_refuses_naive_datetime():
+    with pytest.raises(ValueError):
+        format_graph_datetime(datetime(2026, 12, 2, 9, 15))
+
+
+def test_task_from_graph_full():
+    task = Task.from_graph(
+        {
+            "id": "t1",
+            "title": "Call the plumber",
+            "status": "notStarted",
+            "importance": "high",
+            "isReminderOn": True,
+            "reminderDateTime": {"dateTime": "2026-12-03T08:00:00.0000000", "timeZone": "UTC"},
+            "dueDateTime": {"dateTime": "2026-12-02T23:00:00.0000000", "timeZone": "UTC"},
+            "recurrence": {"pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["monday"]}},
+            "body": {"content": "ask for a quote", "contentType": "text"},
+            "createdDateTime": "2026-12-01T10:00:00.1234567Z",
+            "checklistItems": [
+                {"id": "s1", "displayName": "find the number", "isChecked": True},
+                {"id": "s2", "displayName": "call"},
+            ],
+        }
+    )
+    assert task.importance == "high"
+    assert task.reminder_on and task.reminder.hour == 8
+    assert task.due.astimezone(PARIS).date().isoformat() == "2026-12-03"
+    assert task.recurrence["pattern"]["type"] == "weekly"
+    assert task.note == "ask for a quote"
+    assert [step.checked for step in task.steps] == [True, False]
+    assert task.created.year == 2026
+    assert not task.done
+
+
+def test_new_task_payload():
+    payload = new_task_payload(
+        "Buy bread",
+        reminder=datetime(2026, 12, 2, 18, 0, tzinfo=PARIS),
+        steps=["baguette", "croissants"],
+    )
+    assert payload["isReminderOn"] is True
+    assert payload["reminderDateTime"]["dateTime"].startswith("2026-12-02T17:00:00")
+    assert payload["checklistItems"] == [{"displayName": "baguette"}, {"displayName": "croissants"}]
+    assert "dueDateTime" not in payload
