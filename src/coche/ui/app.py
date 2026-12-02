@@ -160,19 +160,23 @@ class CocheApp(Adw.Application):
             self.tray.update(False, "Coche", _("{count} task(s) today").format(count=today))
 
     def _tray_menu(self) -> list[MenuItem]:
-        """Right click on the icon next to the clock: what rings, what is due today, then the app."""
+        """Right click on the icon next to the clock: what rings, what is due today (short), then the app."""
+        prefs = settings.load()
+        limit = max(1, int(prefs.get("tray_max_items", 5)))
         items: list[MenuItem] = []
-        ringing = [self.store.task(tid) for tid in self.reminders.unseen]
-        ringing = [task for task in ringing if task]
-        today = [task for _list_id, task in self.store.today(datetime.now(self.zone), self.zone)]
-        if ringing:
-            items.append(MenuItem(_("Reminders")))
-            items += [MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)) for task in ringing]
-            items.append(MenuItem(None))
-        rest = [task for task in today if task.id not in {t.id for t in ringing}]
-        if rest:
-            items.append(MenuItem(_("Today")))
-            items += [MenuItem("• " + task.title, lambda t=task.id: self._show_task(t)) for task in rest[:10]]
+        ringing = [task for task in (self.store.task(tid) for tid in self.reminders.unseen) if task]
+        for task in ringing[:limit]:
+            items.append(MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)))
+        if prefs.get("tray_show_today", True):
+            seen = {task.id for task in ringing}
+            today = [task for _l, task in self.store.today(datetime.now(self.zone), self.zone) if task.id not in seen]
+            room = max(0, limit - len(items))
+            for task in today[:room]:
+                items.append(MenuItem(task.title, lambda t=task.id: self._show_task(t)))
+            hidden = len(today) - min(room, len(today)) + max(0, len(ringing) - limit)
+            if hidden > 0:
+                items.append(MenuItem(_("{count} more…").format(count=hidden), self.show_window))
+        if items:
             items.append(MenuItem(None))
         items += [MenuItem(_("Open Coche"), self.show_window),
                   MenuItem(_("Sync now"), self.sync.sync_now),

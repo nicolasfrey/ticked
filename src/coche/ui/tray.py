@@ -31,6 +31,8 @@ XML = """
     <property name="IconName" type="s" access="read"/>
     <property name="AttentionIconName" type="s" access="read"/>
     <property name="IconThemePath" type="s" access="read"/>
+    <property name="IconPixmap" type="a(iiay)" access="read"/>
+    <property name="AttentionIconPixmap" type="a(iiay)" access="read"/>
     <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="Menu" type="o" access="read"/>
@@ -92,6 +94,31 @@ MENU_XML = """
 """
 
 
+def _pixmaps(name: str) -> list[tuple[int, int, bytes]]:
+    """SNI pixmaps (ARGB32, network byte order) rendered from our SVG: no icon-theme lookup on the panel side,
+    which kept showing the plain icon instead of the attention one (02/12/2026)."""
+    import gi
+
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    result = []
+    for size in (16, 22, 24, 32, 48):
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(str(Path(ICON_DIR) / f"{name}.svg"), size, size)
+        if not pixbuf.get_has_alpha():
+            pixbuf = pixbuf.add_alpha(False, 0, 0, 0)
+        data = pixbuf.get_pixels()
+        stride, width, height = pixbuf.get_rowstride(), pixbuf.get_width(), pixbuf.get_height()
+        argb = bytearray()
+        for y in range(height):
+            row = data[y * stride:y * stride + width * 4]
+            for x in range(0, width * 4, 4):
+                r, g, b, a = row[x:x + 4]
+                argb += bytes((a, r, g, b))
+        result.append((width, height, bytes(argb)))
+    return result
+
+
 class MenuItem:
     """``label`` None = separator; ``action`` None = disabled (a heading)."""
 
@@ -108,7 +135,15 @@ class TrayIcon:
         self._on_activate = on_activate
         self._menu_provider = menu or (lambda: [])
         self._items: list[MenuItem] = []
+        self._ids: dict[int, MenuItem] = {}
+        self._signature: tuple = ()
         self._revision = 1
+        self._next_id = 1
+        try:
+            self._pix = {NORMAL_ICON: _pixmaps(NORMAL_ICON), ATTENTION_ICON: _pixmaps(ATTENTION_ICON)}
+        except Exception as exc:  # no pixbuf loader: fall back to icon names
+            log.warning("tray pixmaps unavailable: %s", exc)
+            self._pix = {}
         self._attention = False
         self._tooltip = ("Coche", "")
         self._bus: Gio.DBusConnection | None = None
@@ -146,8 +181,10 @@ class TrayIcon:
             "Id": GLib.Variant("s", "coche"),
             "Title": GLib.Variant("s", "Coche"),
             "Status": GLib.Variant("s", "NeedsAttention" if self._attention else "Active"),
-            "IconName": GLib.Variant("s", icon),
-            "AttentionIconName": GLib.Variant("s", ATTENTION_ICON),
+            "IconName": GLib.Variant("s", "" if self._pix else icon),
+            "IconPixmap": GLib.Variant("a(iiay)", self._pix.get(icon, [])),
+            "AttentionIconPixmap": GLib.Variant("a(iiay)", self._pix.get(ATTENTION_ICON, [])),
+            "AttentionIconName": GLib.Variant("s", "" if self._pix else ATTENTION_ICON),
             "IconThemePath": GLib.Variant("s", ICON_DIR),
             "ToolTip": GLib.Variant("(sa(iiay)ss)", (icon, [], self._tooltip[0], self._tooltip[1])),
             "ItemIsMenu": GLib.Variant("b", False),
@@ -159,14 +196,25 @@ class TrayIcon:
 
     def _props(self, index: int, item: MenuItem) -> dict:
         if item.label is None:
-            return {"type": GLib.Variant("s", "separator")}
-        return {"label": GLib.Variant("s", item.label.replace("_", "__")),
-                "enabled": GLib.Variant("b", item.action is not None)}
+            return {"type": GLib.Variant("s", "separator"), "visible": GLib.Variant("b", True)}
+        return {"type": GLib.Variant("s", "standard"), "label": GLib.Variant("s", item.label.replace("_", "__")),
+                "enabled": GLib.Variant("b", item.action is not None), "visible": GLib.Variant("b", True)}
+
+    def _rebuild(self) -> None:
+        """Fresh ids each time the content changes: the panel caches items by id, and a reused id kept the
+        look of what it was before (a separator showing up greyed with a line, 02/12/2026)."""
+        self._items = self._menu_provider()
+        self._ids = {}
+        for item in self._items:
+            self._ids[self._next_id] = item
+            self._next_id += 1
+        self._signature = tuple((item.label, item.action is not None) for item in self._items)
 
     def _layout(self) -> GLib.Variant:
-        self._items = self._menu_provider()
-        children = [GLib.Variant("(ia{sv}av)", (index + 1, self._props(index, item), []))
-                    for index, item in enumerate(self._items)]
+        if not self._ids:
+            self._rebuild()
+        children = [GLib.Variant("(ia{sv}av)", (item_id, self._props(0, item), []))
+                    for item_id, item in self._ids.items()]
         root = (0, {"children-display": GLib.Variant("s", "submenu")}, children)
         return GLib.Variant("(u(ia{sv}av))", (self._revision, root))
 
@@ -174,25 +222,25 @@ class TrayIcon:
         if method == "GetLayout":
             invocation.return_value(self._layout())
         elif method == "GetGroupProperties":
-            ids = params.unpack()[0]
-            props = [(i, self._props(i - 1, self._items[i - 1])) for i in ids if 0 < i <= len(self._items)]
+            ids = params.unpack()[0] or list(self._ids)
+            props = [(i, self._props(0, self._ids[i])) for i in ids if i in self._ids]
             invocation.return_value(GLib.Variant("(a(ia{sv}))", (props,)))
         elif method == "GetProperty":
             invocation.return_value(GLib.Variant("(v)", (GLib.Variant("s", ""),)))
         elif method == "Event":
             item_id, event = params.unpack()[0], params.unpack()[1]
-            if event == "clicked" and 0 < item_id <= len(self._items) and self._items[item_id - 1].action:
-                action = self._items[item_id - 1].action
-                GLib.idle_add(lambda: (action(), False)[1])
+            item = self._ids.get(item_id)
+            if event == "clicked" and item and item.action:
+                GLib.idle_add(lambda a=item.action: (a(), False)[1])
             invocation.return_value(None)
         elif method == "EventGroup":
             for item_id, event, _data, _ts in params.unpack()[0]:
-                if event == "clicked" and 0 < item_id <= len(self._items) and self._items[item_id - 1].action:
-                    action = self._items[item_id - 1].action
-                    GLib.idle_add(lambda a=action: (a(), False)[1])
+                item = self._ids.get(item_id)
+                if event == "clicked" and item and item.action:
+                    GLib.idle_add(lambda a=item.action: (a(), False)[1])
             invocation.return_value(GLib.Variant("(ai)", ([],)))
         elif method == "AboutToShow":
-            invocation.return_value(GLib.Variant("(b)", (True,)))  # rebuild: tasks change all the time
+            invocation.return_value(GLib.Variant("(b)", (False,)))
         elif method == "AboutToShowGroup":
             invocation.return_value(GLib.Variant("(aiai)", (params.unpack()[0], [])))
         else:
@@ -203,6 +251,12 @@ class TrayIcon:
                 "Status": GLib.Variant("s", "normal"), "IconThemePath": GLib.Variant("as", [ICON_DIR])}.get(prop)
 
     def menu_changed(self) -> None:
+        """Publish a new layout only when the content really changed (frequent LayoutUpdated signals made the
+        panel's menu code fail with "_itemsBeingAdded is null")."""
+        items = self._menu_provider()
+        if tuple((item.label, item.action is not None) for item in items) == self._signature:
+            return
+        self._rebuild()
         self._revision += 1
         if self._bus:
             self._bus.emit_signal(None, self.MENU_PATH, "com.canonical.dbusmenu", "LayoutUpdated",
@@ -220,6 +274,7 @@ class TrayIcon:
         self.menu_changed()
         if changed:
             self._emit("NewIcon")
+            self._emit("NewAttentionIcon")
             self._emit("NewStatus", GLib.Variant("(s)", ("NeedsAttention" if attention else "Active",)))
 
     def stop(self) -> None:

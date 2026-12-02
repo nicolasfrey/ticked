@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from .. import settings
 from ..i18n import _
@@ -89,6 +89,19 @@ class PreferencesDialog(Adw.PreferencesDialog):
         general.add(flagged)
         page.add(general)
 
+        tray = Adw.PreferencesGroup(title=_("Icon next to the clock"),
+                                    description=_("Its menu (right click) lists reminders that rang, then today's tasks"))
+        show_today = Adw.SwitchRow(title=_("Show today's tasks in the menu"),
+                                   active=prefs.get("tray_show_today", True))
+        show_today.connect("notify::active", lambda row, _p: self._set("tray_show_today", row.get_active()))
+        tray.add(show_today)
+        max_items = Adw.SpinRow.new_with_range(1, 20, 1)
+        max_items.set_title(_("Tasks shown at most"))
+        max_items.set_value(prefs.get("tray_max_items", 5))
+        max_items.connect("notify::value", lambda row, _p: self._set("tray_max_items", int(row.get_value())))
+        tray.add(max_items)
+        page.add(tray)
+
         times = Adw.PreferencesGroup(title=_("Times of day"),
                                      description=_("Used by the shortcuts and by “tonight”, “tomorrow morning”…"))
         for key, label in TIME_LABELS.items():
@@ -114,6 +127,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.prefs[key] = value
         settings.save(self.prefs)
         self._on_changed()
+        app = Gio.Application.get_default()
+        if app is not None and hasattr(app, "tray"):
+            app.tray.menu_changed()
 
     def _apply_time(self, row: Adw.EntryRow, key: str) -> None:
         parsed = parse_hhmm(row.get_text(), "")

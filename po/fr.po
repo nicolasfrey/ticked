@@ -431,3 +431,18 @@ msgstr "Ouvrir Coche"
 
 msgid "Quit Coche"
 msgstr "Quitter Coche"
+
+msgid "{count} more…"
+msgstr "{count} de plus…"
+
+msgid "Icon next to the clock"
+msgstr "Icône près de l'horloge"
+
+msgid "Its menu (right click) lists reminders that rang, then today's tasks"
+msgstr "Son menu (clic droit) liste les rappels qui ont sonné, puis les tâches du jour"
+
+msgid "Show today's tasks in the menu"
+msgstr "Afficher les tâches du jour dans le menu"
+
+msgid "Tasks shown at most"
+msgstr "Nombre de tâches affichées au maximum"
