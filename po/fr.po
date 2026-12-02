@@ -317,3 +317,96 @@ msgstr "Utilisées par les raccourcis et par « ce soir », « demain matin »�
 
 msgid "{count} task(s) today"
 msgstr "{count} tâche(s) aujourd'hui"
+
+msgid "Add a file"
+msgstr "Ajouter un fichier"
+
+msgid "Add a note"
+msgstr "Ajouter une note"
+
+msgid "All"
+msgstr "Toutes"
+
+msgid "Could not add the file"
+msgstr "Impossible d'ajouter le fichier"
+
+msgid "Could not delete the file"
+msgstr "Impossible de supprimer le fichier"
+
+msgid "Could not load files"
+msgstr "Impossible de charger les fichiers"
+
+msgid "Could not open the file"
+msgstr "Impossible d'ouvrir le fichier"
+
+msgid "Created just now"
+msgstr "Créée à l'instant"
+
+msgid "Created {n} day(s) ago"
+msgstr "Créée il y a {n} jour(s)"
+
+msgid "Created {n} h ago"
+msgstr "Créée il y a {n} h"
+
+msgid "Created {n} min ago"
+msgstr "Créée il y a {n} min"
+
+msgid "Custom…"
+msgstr "Personnalisée…"
+
+msgid "Delete file"
+msgstr "Supprimer le fichier"
+
+msgid "Every"
+msgstr "Tous les"
+
+msgid "Every {n} {unit}"
+msgstr "Tous les {n} {unit}"
+
+msgid "File added"
+msgstr "Fichier ajouté"
+
+msgid "Files"
+msgstr "Fichiers"
+
+msgid "Files above 3 MB cannot be attached yet"
+msgstr "Les fichiers de plus de 3 Mo ne peuvent pas encore être joints"
+
+msgid "Files need a connection"
+msgstr "Les fichiers demandent une connexion"
+
+msgid "Planned"
+msgstr "Planifié"
+
+msgid "Promote to task"
+msgstr "Transformer en tâche"
+
+msgid "Search"
+msgstr "Rechercher"
+
+msgid "Set on another device"
+msgstr "Réglée sur un autre appareil"
+
+msgid "Step actions"
+msgstr "Actions sur l'étape"
+
+msgid "Wait for the task to be synced first"
+msgstr "Attendez que la tâche soit synchronisée"
+
+msgid "Weekdays"
+msgstr "Jours de semaine"
+
+msgid "day(s)"
+msgstr "jour(s)"
+
+msgid "month(s)"
+msgstr "mois"
+
+msgid "week(s)"
+msgstr "semaine(s)"
+
+msgid "year(s)"
+msgstr "an(s)"
+
+msgid "“{title}” is now a task"
+msgstr "« {title} » est maintenant une tâche"

@@ -157,6 +157,34 @@ class GraphClient:
     def delete_step(self, list_id: str, task_id: str, step_id: str) -> None:
         self._request("DELETE", f"/me/todo/lists/{list_id}/tasks/{task_id}/checklistItems/{step_id}")
 
+    # --- attachments (online only) -------------------------------------------------------------------
+
+    SMALL_ATTACHMENT = 3 * 1024 * 1024  # above this, Graph wants an upload session
+
+    def attachments(self, list_id: str, task_id: str) -> list[dict[str, Any]]:
+        url = f"/me/todo/lists/{list_id}/tasks/{task_id}/attachments"
+        return list(self._paged(url, {"$select": "id,name,contentType,size,lastModifiedDateTime"}))
+
+    def download_attachment(self, list_id: str, task_id: str, attachment_id: str) -> bytes:
+        url = f"/me/todo/lists/{list_id}/tasks/{task_id}/attachments/{attachment_id}/$value"
+        return self._request("GET", url).content
+
+    def add_attachment(self, list_id: str, task_id: str, name: str, content: bytes,
+                       content_type: str = "application/octet-stream") -> dict[str, Any]:
+        import base64
+
+        base = f"/me/todo/lists/{list_id}/tasks/{task_id}/attachments"
+        if len(content) <= self.SMALL_ATTACHMENT:
+            body = {"@odata.type": "#microsoft.graph.taskFileAttachment", "name": name,
+                    "contentType": content_type, "contentBytes": base64.b64encode(content).decode()}
+            return self._json("POST", base, json=body)
+        # Upload sessions (createUploadSession) answer 404 "UnknownError" on personal accounts (02/12/2026), with or
+        # without the token: files above 3 MB are refused here with a clear message instead.
+        raise GraphError(413, "attachmentTooLarge", "file larger than 3 MB")
+
+    def delete_attachment(self, list_id: str, task_id: str, attachment_id: str) -> None:
+        self._request("DELETE", f"/me/todo/lists/{list_id}/tasks/{task_id}/attachments/{attachment_id}")
+
     # --- delta ----------------------------------------------------------------------------------------
 
     def delta_tasks(self, list_id: str, delta_link: str | None = None) -> DeltaPage:

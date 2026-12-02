@@ -115,6 +115,7 @@ class Task:
     created: datetime | None = None
     modified: datetime | None = None
     completed: datetime | None = None
+    has_attachments: bool = False
 
     @property
     def done(self) -> bool:
@@ -138,6 +139,7 @@ class Task:
             created=parse_graph_timestamp(data.get("createdDateTime")),
             modified=parse_graph_timestamp(data.get("lastModifiedDateTime")),
             completed=parse_graph_datetime(data.get("completedDateTime")),
+            has_attachments=bool(data.get("hasAttachments")),
         )
 
 
@@ -192,7 +194,8 @@ def local_zone() -> ZoneInfo:
 
 # --- simple recurrences -------------------------------------------------------------------------------
 
-REPEAT_KINDS = ("none", "daily", "weekly", "monthly", "yearly")
+REPEAT_KINDS = ("none", "daily", "weekdays", "weekly", "monthly", "yearly")
+REPEAT_UNITS = ("day", "week", "month", "year")
 _DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
                 "october", "november", "december")
@@ -204,6 +207,7 @@ def make_recurrence(kind: str, start: date) -> dict[str, Any] | None:
         return None
     patterns: dict[str, dict[str, Any]] = {
         "daily": {"type": "daily", "interval": 1},
+        "weekdays": {"type": "weekly", "interval": 1, "daysOfWeek": list(_DAYS[:5]), "firstDayOfWeek": "monday"},
         "weekly": {"type": "weekly", "interval": 1, "daysOfWeek": [_DAYS[start.weekday()]], "firstDayOfWeek": "monday"},
         "monthly": {"type": "absoluteMonthly", "interval": 1, "dayOfMonth": start.day},
         "yearly": {"type": "absoluteYearly", "interval": 1, "dayOfMonth": start.day, "month": start.month},
@@ -223,8 +227,11 @@ def recurrence_kind(recurrence: dict[str, Any] | None) -> str:
     kind = pattern.get("type")
     if kind == "daily":
         return "daily"
-    if kind == "weekly" and len(pattern.get("daysOfWeek") or []) == 1:
+    days = pattern.get("daysOfWeek") or []
+    if kind == "weekly" and len(days) == 1:
         return "weekly"
+    if kind == "weekly" and sorted(days, key=_DAYS.index) == list(_DAYS[:5]):
+        return "weekdays"
     if kind == "absoluteMonthly":
         return "monthly"
     if kind == "absoluteYearly":
@@ -246,3 +253,34 @@ def reminder_payload(moment: datetime | None) -> dict[str, Any]:
     if moment is None:
         return {"isReminderOn": False, "reminderDateTime": None}
     return {"isReminderOn": True, "reminderDateTime": format_graph_datetime(moment)}
+
+
+def make_custom_recurrence(interval: int, unit: str, start: date, weekdays: list[int] | None = None) -> dict[str, Any]:
+    """Every ``interval`` days / weeks (on ``weekdays``, 0 = Monday) / months / years, anchored on ``start``."""
+    interval = max(1, int(interval))
+    if unit == "day":
+        pattern: dict[str, Any] = {"type": "daily", "interval": interval}
+    elif unit == "week":
+        days = sorted(set(weekdays or [start.weekday()]))
+        pattern = {"type": "weekly", "interval": interval, "daysOfWeek": [_DAYS[d] for d in days],
+                   "firstDayOfWeek": "monday"}
+    elif unit == "month":
+        pattern = {"type": "absoluteMonthly", "interval": interval, "dayOfMonth": start.day}
+    elif unit == "year":
+        pattern = {"type": "absoluteYearly", "interval": interval, "dayOfMonth": start.day, "month": start.month}
+    else:
+        raise ValueError(f"unknown unit {unit!r}")
+    return {"pattern": pattern, "range": {"type": "noEnd", "startDate": start.isoformat()}}
+
+
+def describe_recurrence(recurrence: dict[str, Any] | None) -> tuple[int, str, list[int]] | None:
+    """(interval, unit, weekdays) for the custom-repeat editor, or None when the pattern is not one of ours."""
+    if not recurrence:
+        return None
+    pattern = recurrence.get("pattern") or {}
+    units = {"daily": "day", "weekly": "week", "absoluteMonthly": "month", "absoluteYearly": "year"}
+    unit = units.get(pattern.get("type", ""))
+    if unit is None:
+        return None
+    days = [_DAYS.index(day) for day in pattern.get("daysOfWeek") or [] if day in _DAYS]
+    return int(pattern.get("interval", 1)), unit, days

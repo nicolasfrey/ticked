@@ -17,6 +17,8 @@ from .detail import TaskDetail
 from .rows import TODAY_ID, SidebarRow, TaskRow, describe_day
 
 LIST_ICONS = {"defaultList": "view-list-symbolic", "flaggedEmails": "mail-mark-important-symbolic"}
+IMPORTANT_ID, PLANNED_ID, ALL_ID, SEARCH_ID = "__important__", "__planned__", "__all__", "__search__"
+SMART_VIEWS = (TODAY_ID, IMPORTANT_ID, PLANNED_ID, ALL_ID)
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -64,8 +66,11 @@ class MainWindow(Adw.ApplicationWindow):
         sidebar_header.pack_start(new_list)
         sidebar_header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=self._main_menu(),
                                                tooltip_text=_("Main menu")))
+        self.search = Gtk.SearchEntry(placeholder_text=_("Search"), margin_start=8, margin_end=8, margin_bottom=6)
+        self.search.connect("search-changed", self._on_search)
         sidebar_view = Adw.ToolbarView()
         sidebar_view.add_top_bar(sidebar_header)
+        sidebar_view.add_top_bar(self.search)
         sidebar_view.set_content(Gtk.ScrolledWindow(child=self.sidebar_list, vexpand=True))
         sidebar_page = Adw.NavigationPage(title=_("Lists"), child=sidebar_view)
 
@@ -235,9 +240,21 @@ class MainWindow(Adw.ApplicationWindow):
     def _fill_sidebar(self) -> None:
         self.sidebar_list.remove_all()
         now = datetime.now(self.zone)
-        today_row = SidebarRow(TODAY_ID, _("Today"), "weather-clear-symbolic", len(self.store.today(now, self.zone)))
-        self.sidebar_list.append(today_row)
-        selected = today_row
+        views = (
+            (TODAY_ID, _("Today"), "weather-clear-symbolic", len(self.store.today(now, self.zone))),
+            (IMPORTANT_ID, _("Important"), "starred-symbolic", len(self.store.important())),
+            (PLANNED_ID, _("Planned"), "x-office-calendar-symbolic", len(self.store.planned(self.zone))),
+            (ALL_ID, _("All"), "view-list-bullet-symbolic", len(self.store.all_open())),
+        )
+        selected = None
+        for view_id, label, icon, count in views:
+            row = SidebarRow(view_id, label, icon, count)
+            self.sidebar_list.append(row)
+            if selected is None or view_id == self.current:
+                selected = row
+        separator = Gtk.ListBoxRow(selectable=False, activatable=False, child=Gtk.Separator(margin_top=6,
+                                                                                            margin_bottom=6))
+        self.sidebar_list.append(separator)
         for todo_list in self._visible_lists():
             icon = LIST_ICONS.get(todo_list.wellknown_name, "view-list-bullet-symbolic")
             menu = self._list_menu(todo_list.id) if todo_list.wellknown_name == "none" else None
@@ -245,6 +262,9 @@ class MainWindow(Adw.ApplicationWindow):
             self.sidebar_list.append(row)
             if todo_list.id == self.current:
                 selected = row
+        if self.current == SEARCH_ID:
+            self.sidebar_list.unselect_all()
+            return
         self.sidebar_list.select_row(selected)
         self.current = selected.item_id
 
@@ -257,10 +277,17 @@ class MainWindow(Adw.ApplicationWindow):
     def _fill_tasks(self) -> None:
         now = datetime.now(self.zone)
         self.task_list.remove_all()
-        is_today = self.current == TODAY_ID
-        if is_today:
-            self.content_page.set_title(_("Today"))
-            for list_id, task in self.store.today(now, self.zone):
+        views = {
+            TODAY_ID: (_("Today"), lambda: self.store.today(now, self.zone)),
+            IMPORTANT_ID: (_("Important"), self.store.important),
+            PLANNED_ID: (_("Planned"), lambda: self.store.planned(self.zone)),
+            ALL_ID: (_("All"), self.store.all_open),
+            SEARCH_ID: (_("Search"), lambda: self.store.search(self.search.get_text())),
+        }
+        if self.current in views:
+            title, fetch = views[self.current]
+            self.content_page.set_title(title)
+            for list_id, task in fetch():
                 self.task_list.append(self._row(task, list_id, now, self.store.list_name(list_id)))
             self.done_expander.set_visible(False)
         else:
@@ -272,7 +299,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _fill_done(self) -> None:
         self.done_list.remove_all()
-        if self.current == TODAY_ID:
+        if self.current in SMART_VIEWS or self.current == SEARCH_ID:
             return
         done = [task for task in self.store.tasks(self.current, include_done=True) if task.done]
         self.done_expander.set_label(_("Completed ({count})").format(count=len(done)))
@@ -285,9 +312,20 @@ class MainWindow(Adw.ApplicationWindow):
 
     # --- task events ----------------------------------------------------------------------------------
 
+    def _on_search(self, entry: Gtk.SearchEntry) -> None:
+        if entry.get_text().strip():
+            self.current = SEARCH_ID
+            self.sidebar_list.unselect_all()
+        elif self.current == SEARCH_ID:
+            self.current = TODAY_ID
+        self.refresh()
+        self.split.set_show_content(True)
+
     def _on_list_selected(self, _box: Gtk.ListBox, row: SidebarRow | None) -> None:
-        if row is None or self._refreshing:
+        if row is None or self._refreshing or not isinstance(row, SidebarRow):
             return
+        if self.search.get_text():
+            self.search.set_text("")
         self.current = row.item_id
         self._close_detail()
         self._fill_tasks()
@@ -333,14 +371,17 @@ class MainWindow(Adw.ApplicationWindow):
     def _target(self, parsed) -> tuple[str | None, object]:
         """Where the task goes, and its due date (adding from Today with no date means today)."""
         due = parsed.due
+        smart = self.current in SMART_VIEWS or self.current == SEARCH_ID
         if parsed.list_id:
             list_id = parsed.list_id
-        elif self.current == TODAY_ID:
+        elif smart:
             list_id = self._default_list_id()
         else:
             list_id = self.current
-        if self.current == TODAY_ID and due is None and parsed.reminder is None:
-            due = datetime.now(self.zone).date()
+        if self.current in (TODAY_ID, PLANNED_ID) and due is None and parsed.reminder is None:
+            due = datetime.now(self.zone).date()  # so the new task shows up where it was typed
+        if self.current == IMPORTANT_ID:
+            parsed.important = True
         return list_id, due
 
     def _preview_task(self, entry: Gtk.Entry) -> None:
@@ -358,7 +399,7 @@ class MainWindow(Adw.ApplicationWindow):
             parts.append("⏰ " + f"{describe_day(parsed.reminder.date(), today)} {parsed.reminder.strftime('%H:%M')}")
         if parsed.important:
             parts.append("★")
-        if list_id and (parsed.list_id or self.current == TODAY_ID):
+        if list_id and (parsed.list_id or self.current in SMART_VIEWS):
             parts.append("→ " + (self.store.list_name(list_id) or ""))
         self.preview.set_label("  ·  ".join(parts))
         self.preview.set_visible(True)
@@ -381,7 +422,7 @@ class MainWindow(Adw.ApplicationWindow):
             payload["importance"] = "high"
         task_id = self.engine.add_task(list_id, payload)
         entry.set_text("")
-        if list_id != self.current and self.current != TODAY_ID:
+        if list_id != self.current and self.current not in SMART_VIEWS:
             self.toast(_("Added to {list}").format(list=self.store.list_name(list_id)))
         self._changed()
         # open it at once, ready to add steps, a note, a reminder…

@@ -144,3 +144,20 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
   tâche non terminée ; infobulle avec les rappels ou le nombre de tâches du jour. Pas de menu (dbusmenu) en v1.
 - **Icône d'appli** `io.github.nicolasfrey.Coche` (SVG) + `.desktop` posés dans `~/.local/share` par
   `tools/install-dev.sh` (`--remove` pour retirer).
+
+### Lot 4 (02/12, d'après l'appli Android)
+
+- « Ma journée » vérifiée sur une tâche que le téléphone marque « Ajoutées à Ma journée » : **aucun champ** en v1.0
+  ni en bêta, aucune extension. Microsoft garde l'information côté serveur sans l'exposer.
+- Vues calculées **Important, Planifié, Toutes** (+ Aujourd'hui) et **recherche** (titre, note, étapes, sans accents).
+  Ajouter depuis Important = importante ; depuis Planifié = échéance aujourd'hui.
+- Répétitions **Jours de semaine** et **personnalisées** (tous les N jours / semaines avec jours choisis / mois / ans).
+- Étapes : menu ⋮ (Transformer en tâche, Supprimer). Note remontée sous le titre. « Créée il y a … ».
+- **Pièces jointes** (en ligne seulement) : lister, ouvrir (copie dans `~/.cache/coche/files`), ajouter, supprimer ;
+  **limite 3 Mo** : les sessions d'envoi (`createUploadSession`) répondent 404 « UnknownError » pour un compte perso
+  (02/12, avec ou sans jeton ; sans jeton 401, sans Content-Type 400).
+- Barre latérale : nombres et ⋮ dans une colonne de largeur fixe.
+- **Plusieurs comptes : pas encore fait.** Piste : MSAL garde déjà plusieurs comptes dans un même cache ; un fichier
+  SQLite et un `SyncEngine` par compte (`coche-<home_account_id>.db`), des rappels pour tous, un sélecteur de compte
+  en haut de la barre latérale. Attention : l'appli est déclarée « comptes perso uniquement » (un compte pro exigerait
+  de la redéclarer « tous comptes », autorité `/common`).

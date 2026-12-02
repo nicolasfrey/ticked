@@ -227,3 +227,19 @@ def test_snoozed_reminder_rings_again(env):
     store.mark_notified(store.due_reminders(NOW)[0][1])
     engine.update_task(task_id, {"reminderDateTime": format_graph_datetime(NOW + timedelta(minutes=10))})
     assert store.due_reminders(NOW + timedelta(minutes=11))[0][1].title == "ring"
+
+
+def test_smart_views_and_search(env):
+    server, store, engine, list_id = env
+    server.seed_task(list_id, title="Acheter du café", importance="high")
+    server.seed_task(list_id, title="Réunion", dueDateTime={"dateTime": "2026-12-10T00:00:00.0000000", "timeZone": "UTC"},
+                     body={"content": "salle Écureuil", "contentType": "text"})
+    server.seed_task(list_id, title="Rappel", isReminderOn=True,
+                     reminderDateTime={"dateTime": "2026-12-05T08:00:00.0000000", "timeZone": "UTC"})
+    server.seed_task(list_id, title="Vieux café", status="completed")
+    engine.sync()
+    assert [t.title for _, t in store.important()] == ["Acheter du café"]
+    assert [t.title for _, t in store.planned(PARIS)] == ["Rappel", "Réunion"]
+    assert len(store.all_open()) == 3
+    assert [t.title for _, t in store.search("CAFE")] == ["Acheter du café", "Vieux café"]
+    assert [t.title for _, t in store.search("ecureuil")] == ["Réunion"]

@@ -23,20 +23,21 @@ class SidebarRow(Gtk.ListBoxRow):
         box.append(Gtk.Image.new_from_icon_name(icon))
         label = Gtk.Label(label=title, xalign=0, hexpand=True, ellipsize=3)
         box.append(label)
-        if count:
-            counter = Gtk.Label(label=str(count))
-            counter.add_css_class("dim-label")
-            counter.add_css_class("numeric")
-            box.append(counter)
+        counter = Gtk.Label(label=str(count) if count else "", width_chars=3, xalign=1)
+        counter.add_css_class("dim-label")
+        counter.add_css_class("numeric")
+        box.append(counter)
+        slot = Gtk.Box(width_request=34)  # same column on every row, with or without a ⋮, so counts line up
         if menu is not None:  # list actions live on the list itself: ⋮ button and right click
             self.menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
                                               valign=Gtk.Align.CENTER, tooltip_text=_("List actions"))
             self.menu_button.add_css_class("flat")
             self.menu_button.add_css_class("circular")
-            box.append(self.menu_button)
+            slot.append(self.menu_button)
             click = Gtk.GestureClick(button=3)
             click.connect("pressed", lambda *_a: self.menu_button.popup())
             self.add_controller(click)
+        box.append(slot)
         self.set_child(box)
 
 
@@ -73,6 +74,8 @@ def task_badges(task: Task, zone: ZoneInfo, now: datetime, list_name: str | None
         parts.append(f"{sum(step.checked for step in task.steps)}/{len(task.steps)}")
     if task.note.strip():
         parts.append("✎")
+    if task.has_attachments:
+        parts.append("📎")
     return "  ·  ".join(parts), overdue
 
 

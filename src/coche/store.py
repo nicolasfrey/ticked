@@ -237,6 +237,45 @@ class Store:
 
         return sorted(picked, key=order)
 
+    def _open_tasks(self, include_done: bool = False) -> list[tuple[str, Task]]:
+        query = "SELECT list_id, data FROM tasks" + ("" if include_done else " WHERE status != 'completed'")
+        with self._lock:
+            rows = self._db.execute(query).fetchall()
+        return [(row["list_id"], Task.from_graph(json.loads(row["data"]))) for row in rows]
+
+    def important(self) -> list[tuple[str, Task]]:
+        tasks = [item for item in self._open_tasks() if item[1].importance == "high"]
+        return sorted(tasks, key=lambda item: item[1].title.lower())
+
+    def planned(self, zone: ZoneInfo) -> list[tuple[str, Task]]:
+        """Open tasks with a due date or a reminder, soonest first."""
+        def when(task: Task) -> str:
+            due = local_due_date(task.due, zone)
+            reminder = task.reminder.astimezone(zone) if task.reminder_on and task.reminder else None
+            moments = [m for m in (due.isoformat() if due else None,
+                                   reminder.date().isoformat() if reminder else None) if m]
+            return min(moments) if moments else ""
+
+        tasks = [item for item in self._open_tasks() if when(item[1])]
+        return sorted(tasks, key=lambda item: (when(item[1]), item[1].title.lower()))
+
+    def all_open(self) -> list[tuple[str, Task]]:
+        return sorted(self._open_tasks(), key=lambda item: item[1].created.isoformat() if item[1].created else "~")
+
+    def search(self, query: str) -> list[tuple[str, Task]]:
+        """Title, note and steps, accents ignored; open tasks first."""
+        from .when import _fold
+
+        words = _fold(query).split()
+        if not words:
+            return []
+        found = []
+        for list_id, task in self._open_tasks(include_done=True):
+            haystack = _fold(" ".join([task.title, task.note, *(step.title for step in task.steps)]))
+            if all(word in haystack for word in words):
+                found.append((list_id, task))
+        return sorted(found, key=lambda item: (item[1].done, item[1].title.lower()))
+
     def rename_task(self, old_id: str, new_raw: dict[str, Any], list_id: str) -> None:
         """A locally created task got its server id: swap it everywhere, outbox included."""
         with self.transaction() as db:

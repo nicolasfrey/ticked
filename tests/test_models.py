@@ -134,3 +134,23 @@ def test_reminder_payload():
     on = reminder_payload(datetime(2026, 12, 3, 9, 0, tzinfo=PARIS))
     assert on["isReminderOn"] is True and on["reminderDateTime"]["dateTime"].startswith("2026-12-03T08:00")
     assert reminder_payload(None) == {"isReminderOn": False, "reminderDateTime": None}
+
+
+from coche.models import describe_recurrence, make_custom_recurrence
+
+
+def test_weekdays_round_trip():
+    rec = make_recurrence("weekdays", date(2026, 12, 3))
+    assert rec["pattern"]["daysOfWeek"] == ["monday", "tuesday", "wednesday", "thursday", "friday"]
+    assert recurrence_kind(rec) == "weekdays"
+
+
+def test_custom_recurrence():
+    rec = make_custom_recurrence(2, "week", date(2026, 12, 3), [4, 0])
+    assert rec["pattern"] == {"type": "weekly", "interval": 2, "daysOfWeek": ["monday", "friday"],
+                              "firstDayOfWeek": "monday"}
+    assert recurrence_kind(rec) == "custom"
+    assert describe_recurrence(rec) == (2, "week", [0, 4])
+    assert describe_recurrence(make_custom_recurrence(3, "day", date(2026, 12, 3))) == (3, "day", [])
+    assert make_custom_recurrence(1, "month", date(2026, 12, 3))["pattern"]["dayOfMonth"] == 3
+    assert describe_recurrence({"pattern": {"type": "relativeMonthly"}}) is None
