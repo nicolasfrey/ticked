@@ -204,7 +204,9 @@ class TaskDetail(Gtk.Box):
         self._hidden_steps: set[str] = set()
 
         toolbar = Adw.ToolbarView(vexpand=True)
-        header = Adw.HeaderBar(show_title=False)  # keeps the window buttons when the pane is open
+        header = Adw.HeaderBar()  # keeps the window buttons when the pane is open
+        self._heading = Adw.WindowTitle()
+        header.set_title_widget(self._heading)
         close = Gtk.Button(icon_name="go-next-symbolic", tooltip_text=_("Hide details"))
         close.connect("clicked", lambda _b: on_close())
         header.pack_start(close)
@@ -293,9 +295,12 @@ class TaskDetail(Gtk.Box):
     # --- loading --------------------------------------------------------------------------------------
 
     def show_task(self, task_id: str | None, focus_title: bool = False) -> None:
+        changed = task_id != self.task_id
         self.task_id = task_id
         self._hidden_steps.clear()
         self.reload(force=True)
+        if changed:
+            self._page.scroll_to_top()  # a new task starts at its title, not where the previous one was scrolled
         if focus_title:
             self._title.grab_focus()
 
@@ -325,6 +330,7 @@ class TaskDetail(Gtk.Box):
         return True
 
     def _fill(self, task: Task) -> None:
+        self._heading.set_title(task.title)
         self._title.set_text(task.title)
         self._important.set_active(task.importance == "high")
 

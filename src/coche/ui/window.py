@@ -96,18 +96,18 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview.add_css_class("dim-label")
         self.preview.add_css_class("caption")
 
-        self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=12)
+        self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, margin_top=12)
         self.task_list.add_css_class("boxed-list")
         self.task_list.connect("row-activated", self._on_task_activated)
         placeholder = Adw.StatusPage(icon_name="object-select-symbolic", title=_("Nothing to do"))
         placeholder.add_css_class("compact")
         self.task_list.set_placeholder(placeholder)
         self.done_expander = Gtk.Expander(label=_("Completed"), margin_top=18)
-        self.done_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=6)
+        self.done_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, margin_top=6)
         self.done_list.add_css_class("boxed-list")
         self.done_list.connect("row-activated", self._on_task_activated)
         self.done_expander.set_child(self.done_list)
-        self.done_expander.connect("notify::expanded", lambda *_a: self._fill_done())
+        self.done_expander.connect("notify::expanded", lambda *_a: (self._fill_done(), self._mark_open_task()))
 
         # one column, one width: the entry and the lists line up
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=12, margin_bottom=24,
@@ -235,6 +235,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._fill_tasks()
             if self.detail.task_id and not self.detail.reload():
                 self._close_detail()
+            self._mark_open_task()
         finally:
             self._refreshing = False
 
@@ -342,10 +343,27 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_task_activated(self, _box: Gtk.ListBox, row: TaskRow) -> None:
         self.detail.show_task(row.task_id)
         self.detail_split.set_show_sidebar(True)
+        self._mark_open_task()
+
+    def _mark_open_task(self) -> None:
+        """Highlight the task shown in the detail pane, in whichever list holds it."""
+        open_id = self.detail.task_id if self.detail_split.get_show_sidebar() else None
+        for box in (self.task_list, self.done_list):
+            target = None
+            row = box.get_first_child()
+            while row is not None:
+                if isinstance(row, TaskRow) and row.task_id == open_id:
+                    target = row
+                row = row.get_next_sibling()
+            if target is not None:
+                box.select_row(target)
+            else:
+                box.unselect_all()
 
     def _close_detail(self) -> None:
         self.detail.task_id = None
         self.detail_split.set_show_sidebar(False)
+        self._mark_open_task()
 
     def _changed(self) -> None:
         self._on_edit()
@@ -435,6 +453,7 @@ class MainWindow(Adw.ApplicationWindow):
         # open it at once, ready to add steps, a note, a reminder…
         self.detail.show_task(task_id, focus_title=True)
         self.detail_split.set_show_sidebar(True)
+        self._mark_open_task()
 
     def show_task(self, task_id: str) -> None:
         """From a notification: show the task in its list."""
@@ -447,6 +466,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.detail.show_task(task_id)
         self.detail_split.set_show_sidebar(True)
         self.split.set_show_content(True)
+        self._mark_open_task()
 
     def reload_prefs(self) -> None:
         self.prefs = settings.load()
