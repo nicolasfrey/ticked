@@ -69,7 +69,7 @@ def reminder_presets(now: datetime, times: dict[str, str] | None = None,
     t = _times(times)
     today = now.date()
     tz = now.tzinfo
-    margin = timedelta(minutes=30)
+    margin = timedelta(0)  # a part of the day is offered for today until its time is reached (nfrey, 02/12)
 
     def rounded(delta: timedelta) -> datetime:
         moment = (now + delta).replace(second=0, microsecond=0)
@@ -77,7 +77,7 @@ def reminder_presets(now: datetime, times: dict[str, str] | None = None,
 
     def today_at(key: str) -> datetime | None:
         moment = datetime.combine(today, t[key], tz)
-        return moment if moment - now >= margin else None
+        return moment if moment - now > margin else None
 
     candidates: list[Preset | None] = [
         Preset("in-1h", rounded(timedelta(hours=1))),

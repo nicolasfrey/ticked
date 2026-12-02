@@ -122,3 +122,10 @@ def test_parse_uses_configured_times():
 def test_due_presets_and_weekend():
     assert dict(due_presets(date(2026, 12, 2)))["next-week"] == date(2026, 12, 7)
     assert this_weekend(date(2026, 12, 5)) == date(2026, 12, 12)
+
+
+def test_part_of_day_switches_to_tomorrow_exactly_at_its_time():
+    keys_0859 = [p.key for p in reminder_presets(datetime(2026, 12, 2, 8, 59, tzinfo=PARIS))]
+    keys_0900 = [p.key for p in reminder_presets(datetime(2026, 12, 2, 9, 0, tzinfo=PARIS))]
+    assert "morning-today" in keys_0859 and "morning-tomorrow" not in keys_0859
+    assert "morning-tomorrow" in keys_0900 and "morning-today" not in keys_0900
