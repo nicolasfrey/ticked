@@ -11,6 +11,7 @@ def test_every_ui_string_has_a_french_translation():
     used = set()
     for path in (ROOT / "src" / "coche" / "ui").glob("*.py"):
         used |= {eval(f'"{m}"') for m in re.findall(r'_\("((?:[^"\\]|\\.)*)"\)', path.read_text())}
+    used |= {"Morning", "Noon", "Afternoon", "Evening"}  # translated through a variable in prefs.py
     missing = sorted(used - set(catalog))
     assert not missing, missing
 

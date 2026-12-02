@@ -7,12 +7,20 @@ from typing import Any
 
 from .auth import config_dir
 
-DEFAULTS: dict[str, Any] = {"show_flagged_emails": False}
+DEFAULTS: dict[str, Any] = {
+    "show_flagged_emails": False,
+    "times": {"morning": "09:00", "noon": "12:00", "afternoon": "14:00", "evening": "18:00"},
+    "custom_presets": [],  # [{"label": "Pause café", "time": "10:30"}]
+    "notifications": True,
+}
 
 
 def load() -> dict[str, Any]:
     try:
-        return {**DEFAULTS, **json.loads((config_dir() / "settings.json").read_text())}
+        stored = json.loads((config_dir() / "settings.json").read_text())
+        merged = {**DEFAULTS, **stored}
+        merged["times"] = {**DEFAULTS["times"], **stored.get("times", {})}
+        return merged
     except (OSError, ValueError):
         return dict(DEFAULTS)
 

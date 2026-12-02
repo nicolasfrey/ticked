@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS tasks(
     reminder_on INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS tasks_list ON tasks(list_id, status);
+CREATE TABLE IF NOT EXISTS notified(
+    task_id TEXT NOT NULL,
+    reminder TEXT NOT NULL,
+    PRIMARY KEY(task_id, reminder)
+);
 CREATE TABLE IF NOT EXISTS outbox(
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     op TEXT NOT NULL,
@@ -238,6 +243,46 @@ class Store:
             db.execute("DELETE FROM tasks WHERE id = ?", (old_id,))
             self.put_task(list_id, new_raw)
             db.execute("UPDATE outbox SET task_id = ? WHERE task_id = ?", (new_raw["id"], old_id))
+
+    # --- reminders --------------------------------------------------------------------------------------
+
+    def due_reminders(self, now: datetime, window_hours: int = 12) -> list[tuple[str, Task]]:
+        """Reminders that have fired (within the last ``window_hours``) and were not notified yet."""
+        since = (now - timedelta(hours=window_hours)).astimezone(timezone.utc).isoformat()
+        until = now.astimezone(timezone.utc).isoformat()
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT t.list_id, t.data FROM tasks t
+                   WHERE t.status != 'completed' AND t.reminder_on = 1 AND t.reminder IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM notified n WHERE n.task_id = t.id AND n.reminder = t.reminder)""",
+            ).fetchall()
+        fired = []
+        for row in rows:
+            task = Task.from_graph(json.loads(row["data"]))
+            stamp = task.reminder.astimezone(timezone.utc).isoformat() if task.reminder else ""
+            if since <= stamp <= until:
+                fired.append((row["list_id"], task))
+        return fired
+
+    def mark_notified(self, task: Task) -> None:
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO notified(task_id, reminder) VALUES(?, ?)",
+                       (task.id, _iso({"dateTime": task.reminder.astimezone(timezone.utc).isoformat()[:19],
+                                       "timeZone": "UTC"})))
+
+    def fired_today(self, now: datetime, zone: ZoneInfo) -> list[Task]:
+        """Not completed, reminder already past today: what the tray icon flags."""
+        today = now.astimezone(zone).date()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT data FROM tasks WHERE status != 'completed' AND reminder_on = 1 AND reminder IS NOT NULL"
+            ).fetchall()
+        result = []
+        for row in rows:
+            task = Task.from_graph(json.loads(row["data"]))
+            if task.reminder and task.reminder <= now and task.reminder.astimezone(zone).date() == today:
+                result.append(task)
+        return result
 
     # --- outbox ---------------------------------------------------------------------------------------
 

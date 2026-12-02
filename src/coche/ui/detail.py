@@ -37,8 +37,11 @@ def repeat_labels() -> dict[str, str]:
 
 def preset_labels() -> dict[str, str]:
     return {
-        "later": _("Later today"),
-        "tonight": _("Tonight"),
+        "in-1h": _("In 1 hour"),
+        "in-3h": _("In 3 hours"),
+        "noon": _("At noon"),
+        "afternoon": _("This afternoon"),
+        "evening": _("Tonight"),
         "tomorrow": _("Tomorrow"),
         "weekend": _("This weekend"),
         "next-week": _("Next week"),
@@ -58,8 +61,9 @@ class WhenRow(Adw.ActionRow):
     """A date (due) or date-time (reminder) row: quick presets first, then a calendar for anything else."""
 
     def __init__(self, title: str, icon: str, with_time: bool, zone: ZoneInfo,
-                 on_change: Callable[[datetime | date | None], None]) -> None:
+                 on_change: Callable[[datetime | date | None], None], prefs: Callable[[], dict]) -> None:
         super().__init__(title=title, use_markup=False, activatable=True)
+        self._prefs = prefs
         self.add_prefix(Gtk.Image.new_from_icon_name(icon))
         self._with_time = with_time
         self._zone = zone
@@ -121,10 +125,13 @@ class WhenRow(Adw.ActionRow):
         now = datetime.now(self._zone)
         labels = preset_labels()
         if self._with_time:
-            for key, moment in reminder_presets(now):
+            prefs = self._prefs()
+            for preset in reminder_presets(now, prefs.get("times"), prefs.get("custom_presets")):
+                moment = preset.moment
                 hint = moment.strftime("%H:%M") if moment.date() == now.date() else \
                     f"{moment.strftime('%a')} {moment.strftime('%H:%M')}"
-                self._presets_box.append(self._choice(labels[key], hint, lambda m=moment: self._on_change(m)))
+                label = preset.label or labels[preset.key]
+                self._presets_box.append(self._choice(label, hint, lambda m=moment: self._on_change(m)))
         else:
             for key, day in due_presets(now.date()):
                 self._presets_box.append(self._choice(labels[key], day.strftime("%a %d"),
@@ -136,6 +143,11 @@ class WhenRow(Adw.ActionRow):
             remove = self._choice(_("Remove"), "", lambda: self._on_change(None))
             remove.add_css_class("error")
             self._presets_box.append(remove)
+        if self._with_time:
+            manage = self._choice(_("Manage shortcuts…"), "",
+                                  lambda: self.activate_action("app.preferences", None))
+            manage.add_css_class("dim-label")
+            self._presets_box.append(manage)
 
     def _show_custom(self) -> None:
         base = self._value or datetime.now(self._zone)
@@ -171,8 +183,8 @@ class WhenRow(Adw.ActionRow):
 
 class TaskDetail(Gtk.Box):
     def __init__(self, engine: SyncEngine, zone: ZoneInfo, on_changed: Callable[[], None],
-                 on_close: Callable[[], None], toast_undo: Callable[[str, Callable[[], None], Callable[[], None]], None]
-                 ) -> None:
+                 on_close: Callable[[], None], toast_undo: Callable[[str, Callable[[], None], Callable[[], None]], None],
+                 prefs: Callable[[], dict]) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.engine = engine
         self.zone = zone
@@ -211,9 +223,9 @@ class TaskDetail(Gtk.Box):
         page.add(self._steps_group)
 
         dates = Adw.PreferencesGroup(title=_("Dates"))
-        self._reminder = WhenRow(_("Remind me"), "alarm-symbolic", True, zone, self._set_reminder)
+        self._reminder = WhenRow(_("Remind me"), "alarm-symbolic", True, zone, self._set_reminder, prefs)
         dates.add(self._reminder)
-        self._due = WhenRow(_("Due date"), "x-office-calendar-symbolic", False, zone, self._set_due)
+        self._due = WhenRow(_("Due date"), "x-office-calendar-symbolic", False, zone, self._set_due, prefs)
         dates.add(self._due)
         self._repeat = Adw.ComboRow(title=_("Repeat"))
         self._repeat.add_prefix(Gtk.Image.new_from_icon_name("media-playlist-repeat-symbolic"))
@@ -251,10 +263,17 @@ class TaskDetail(Gtk.Box):
 
     # --- loading --------------------------------------------------------------------------------------
 
-    def show_task(self, task_id: str | None) -> None:
+    def show_task(self, task_id: str | None, focus_title: bool = False) -> None:
         self.task_id = task_id
         self._hidden_steps.clear()
         self.reload(force=True)
+        if focus_title:
+            self._title.grab_focus()
+
+    def follow(self, renamed: dict[str, str]) -> None:
+        """A task created offline got its server id: keep showing it."""
+        if self.task_id in renamed:
+            self.task_id = renamed[self.task_id]
 
     def reload(self, force: bool = False) -> bool:
         """Refresh from the cache. Returns False when the task no longer exists."""

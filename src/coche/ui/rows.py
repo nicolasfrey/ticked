@@ -15,9 +15,10 @@ TODAY_ID = "__today__"
 
 
 class SidebarRow(Gtk.ListBoxRow):
-    def __init__(self, item_id: str, title: str, icon: str, count: int) -> None:
+    def __init__(self, item_id: str, title: str, icon: str, count: int, menu=None) -> None:
         super().__init__()
         self.item_id = item_id
+        self.menu_button: Gtk.MenuButton | None = None
         box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=6, margin_end=6)
         box.append(Gtk.Image.new_from_icon_name(icon))
         label = Gtk.Label(label=title, xalign=0, hexpand=True, ellipsize=3)
@@ -27,6 +28,15 @@ class SidebarRow(Gtk.ListBoxRow):
             counter.add_css_class("dim-label")
             counter.add_css_class("numeric")
             box.append(counter)
+        if menu is not None:  # list actions live on the list itself: ⋮ button and right click
+            self.menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
+                                              valign=Gtk.Align.CENTER, tooltip_text=_("List actions"))
+            self.menu_button.add_css_class("flat")
+            self.menu_button.add_css_class("circular")
+            box.append(self.menu_button)
+            click = Gtk.GestureClick(button=3)
+            click.connect("pressed", lambda *_a: self.menu_button.popup())
+            self.add_controller(click)
         self.set_child(box)
 
 

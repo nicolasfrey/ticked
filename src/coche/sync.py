@@ -43,6 +43,7 @@ class SyncEngine:
         self.store = store
         self.client = client
         self._now = now
+        self.renamed: dict[str, str] = {}  # local id -> server id, so open views can follow a task
 
     # --- local edits ----------------------------------------------------------------------------------
 
@@ -217,6 +218,7 @@ class SyncEngine:
             else:  # later local edits are still queued: keep the local view, with the server ids
                 kept = {**local, "id": server["id"]}
             self.store.rename_task(entry.task_id, kept, entry.list_id)
+        self.renamed[entry.task_id] = server["id"]
 
     def _adopt_step(self, entry: OutboxEntry, server_step_id: str) -> None:
         raw = self.store.raw_task(entry.task_id) or {}

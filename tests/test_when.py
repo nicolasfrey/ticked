@@ -65,18 +65,50 @@ def test_triple_bang_is_important():
 
 
 def test_reminder_presets_wednesday_morning():
-    presets = dict(reminder_presets(WED))
-    assert presets["later"] == datetime(2026, 12, 2, 14, 0, tzinfo=PARIS)
-    assert presets["tonight"] == at(date(2026, 12, 2), 18)
+    presets = {p.key: p.moment for p in reminder_presets(WED)}
+    assert presets["in-1h"] == datetime(2026, 12, 2, 12, 20, tzinfo=PARIS)
+    assert presets["in-3h"] == datetime(2026, 12, 2, 14, 20, tzinfo=PARIS)
+    assert presets["noon"] == at(date(2026, 12, 2), 12)
+    assert presets["afternoon"] == at(date(2026, 12, 2), 14)
+    assert presets["evening"] == at(date(2026, 12, 2), 18)
     assert presets["tomorrow"] == at(date(2026, 12, 3), 9)
     assert presets["weekend"] == at(date(2026, 12, 5), 9)
     assert presets["next-week"] == at(date(2026, 12, 7), 9)
 
 
+def test_presets_never_repeat_a_moment():
+    at_15 = datetime(2026, 12, 2, 15, 0, tzinfo=PARIS)  # in 3 h = 18:00 = evening: shown once
+    moments = [p.moment for p in reminder_presets(at_15)]
+    assert len(moments) == len(set(moments))
+    assert [p.key for p in reminder_presets(at_15)][:2] == ["in-1h", "in-3h"]
+
+
+def test_presets_use_configured_times_and_custom_ones():
+    presets = reminder_presets(WED, {"morning": "07:30", "evening": "19h00"},
+                               [{"label": "Pause café", "time": "10:30"}, {"label": "Goûter", "time": "16:15"}])
+    by_key = {p.key: p for p in presets}
+    assert by_key["tomorrow"].moment == at(date(2026, 12, 3), 7, 30)
+    assert by_key["evening"].moment == at(date(2026, 12, 2), 19)
+    custom = [(p.label, p.moment) for p in presets if p.key == "custom"]
+    assert custom == [("Pause café", at(date(2026, 12, 3), 10, 30)), ("Goûter", at(date(2026, 12, 2), 16, 15))]
+
+
 def test_reminder_presets_late_friday():
     friday_night = datetime(2026, 12, 4, 22, 0, tzinfo=PARIS)
-    ids = [key for key, _ in reminder_presets(friday_night)]
-    assert ids == ["tomorrow", "next-week"]
+    assert [p.key for p in reminder_presets(friday_night)] == ["in-1h", "tomorrow", "next-week"]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Déjeuner à midi", at(date(2026, 12, 2), 12)),
+    ("Appel cet aprem", at(date(2026, 12, 2), 14)),
+    ("Appel demain midi", at(date(2026, 12, 3), 12)),
+])
+def test_parse_parts_of_day(text, expected):
+    assert parse_quick_add(text, WED, LISTS).reminder == expected
+
+
+def test_parse_uses_configured_times():
+    assert parse_quick_add("Sport ce soir", WED, LISTS, {"evening": "19:30"}).reminder == at(date(2026, 12, 2), 19, 30)
 
 
 def test_due_presets_and_weekend():

@@ -125,3 +125,22 @@ Faite une fois par le mainteneur (nfrey), voir `docs/DECLARATION-APPLI.md`. L'id
   à la disparition du toast).
 - **Détail** : fermeture à gauche (flèche), plus de boutons de fenêtre dans ce volet, suppression de la tâche en bas
   avec la date de création ; champ d'ajout et liste alignés sur la même colonne.
+
+### Retours de nfrey du 02/12 soir (lot 3)
+
+- Renommer / supprimer une liste : sur la liste elle-même (bouton ⋮ de la ligne, clic droit), plus dans l'en-tête.
+- Raccourcis de rappel : dans 1 h, dans 3 h, à midi, cet après-midi, ce soir, demain, ce week-end, la semaine
+  prochaine + **raccourcis personnels** ; heures matin/midi/après-midi/soir **réglables** (Préférences, Ctrl+,).
+  Un même moment n'est jamais proposé deux fois. La saisie comprend aussi « à midi », « cet aprem », « demain midi ».
+- Une tâche ajoutée s'ouvre aussitôt dans le détail (focus sur le titre) ; le détail suit la tâche quand son
+  identifiant local est remplacé par celui du serveur (`SyncEngine.renamed`).
+- **Étape 4 faite** : l'appli reste lancée fenêtre fermée (`hold`, fermeture = masquer, Ctrl+Q pour quitter),
+  option `--background`, « Lancer à l'ouverture de session » (`~/.config/autostart`). Rappels vérifiés toutes les
+  20 s : notification GNOME avec Terminé / Dans 10 minutes / Dans 1 heure, clic = ouvrir la tâche. Table `notified`
+  pour ne jamais notifier deux fois le même rappel (un rappel repoussé sonne de nouveau) ; rappels de plus de 12 h
+  ignorés. PyGObject n'expose pas `set_default_action_and_target_value` : noms d'action détaillés.
+- **Icône près de l'horloge** : StatusNotifierItem écrit en D-Bus avec Gio (`ui/tray.py`), clic = ouvrir ; icône
+  « attention » (pastille orange, non symbolique sinon GNOME la recolore) tant qu'un rappel du jour est passé et la
+  tâche non terminée ; infobulle avec les rappels ou le nombre de tâches du jour. Pas de menu (dbusmenu) en v1.
+- **Icône d'appli** `io.github.nicolasfrey.Coche` (SVG) + `.desktop` posés dans `~/.local/share` par
+  `tools/install-dev.sh` (`--remove` pour retirer).

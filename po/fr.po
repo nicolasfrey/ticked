@@ -236,3 +236,84 @@ msgstr "Hier"
 
 msgid "Your Microsoft To Do tasks on Linux.\nSign in with your personal Microsoft account."
 msgstr "Vos tâches Microsoft To Do sur Linux.\nConnectez-vous avec votre compte Microsoft personnel."
+
+msgid "Add shortcut"
+msgstr "Ajouter le raccourci"
+
+msgid "Afternoon"
+msgstr "Après-midi"
+
+msgid "At noon"
+msgstr "À midi"
+
+msgid "Coche — {count} reminder(s)"
+msgstr "Coche — {count} rappel(s)"
+
+msgid "Evening"
+msgstr "Soir"
+
+msgid "Extra reminder choices, e.g. “Coffee break” at 10:30"
+msgstr "Choix de rappel en plus, par ex. « Pause café » à 10:30"
+
+msgid "General"
+msgstr "Général"
+
+msgid "In 1 hour"
+msgstr "Dans 1 heure"
+
+msgid "In 10 minutes"
+msgstr "Dans 10 minutes"
+
+msgid "In 3 hours"
+msgstr "Dans 3 heures"
+
+msgid "Manage shortcuts…"
+msgstr "Gérer les raccourcis…"
+
+msgid "Morning"
+msgstr "Matin"
+
+msgid "My shortcuts"
+msgstr "Mes raccourcis"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Noon"
+msgstr "Midi"
+
+msgid "Outlook's special list of flagged emails"
+msgstr "La liste spéciale d'Outlook des e-mails marqués"
+
+msgid "Preferences"
+msgstr "Préférences"
+
+msgid "Quit"
+msgstr "Quitter"
+
+msgid "Reminder"
+msgstr "Rappel"
+
+msgid "Reminder notifications"
+msgstr "Notifications de rappel"
+
+msgid "Runs in the background so reminders arrive with the window closed"
+msgstr "Tourne en arrière-plan : les rappels arrivent même fenêtre fermée"
+
+msgid "Start at login"
+msgstr "Lancer à l'ouverture de session"
+
+msgid "This afternoon"
+msgstr "Cet après-midi"
+
+msgid "Time (HH:MM)"
+msgstr "Heure (HH:MM)"
+
+msgid "Times of day"
+msgstr "Heures de la journée"
+
+msgid "Used by the shortcuts and by “tonight”, “tomorrow morning”…"
+msgstr "Utilisées par les raccourcis et par « ce soir », « demain matin »…"
+
+msgid "{count} task(s) today"
+msgstr "{count} tâche(s) aujourd'hui"

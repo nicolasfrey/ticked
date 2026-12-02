@@ -40,21 +40,69 @@ def this_weekend(today: date) -> date:
 
 # --- presets ------------------------------------------------------------------------------------------
 
+DEFAULT_TIMES = {"morning": "09:00", "noon": "12:00", "afternoon": "14:00", "evening": "18:00"}
 
-def reminder_presets(now: datetime) -> list[tuple[str, datetime]]:
-    """(id, moment) choices offered next to "Pick a date and time", in the order shown."""
+
+def parse_hhmm(value: str, fallback: str = "09:00") -> time:
+    try:
+        hour, minute = (int(part) for part in value.strip().replace("h", ":").split(":")[:2])
+        return time(hour, minute)
+    except (ValueError, AttributeError):
+        return parse_hhmm(fallback) if value != fallback else time(9, 0)
+
+
+@dataclass
+class Preset:
+    key: str  # built-in id, or "custom"
+    moment: datetime
+    label: str | None = None  # set for user-defined presets
+
+
+def _times(times: dict[str, str] | None) -> dict[str, time]:
+    merged = {**DEFAULT_TIMES, **(times or {})}
+    return {key: parse_hhmm(value, DEFAULT_TIMES[key]) for key, value in merged.items() if key in DEFAULT_TIMES}
+
+
+def reminder_presets(now: datetime, times: dict[str, str] | None = None,
+                     custom: list[dict[str, str]] | None = None) -> list[Preset]:
+    """Reminder choices, in the order shown; a moment already offered by an earlier choice is skipped."""
+    t = _times(times)
     today = now.date()
     tz = now.tzinfo
-    presets: list[tuple[str, datetime]] = []
-    later = (now + timedelta(hours=3)).replace(minute=0, second=0, microsecond=0)
-    if later.date() == today and later.time() <= time(21, 0):
-        presets.append(("later", later))
-    if now.time() < time(17, 0):
-        presets.append(("tonight", datetime.combine(today, EVENING, tz)))
-    presets.append(("tomorrow", datetime.combine(today + timedelta(days=1), MORNING, tz)))
-    if today.weekday() < 4:  # Monday-Thursday: the weekend is a useful, distinct choice
-        presets.append(("weekend", datetime.combine(this_weekend(today), MORNING, tz)))
-    presets.append(("next-week", datetime.combine(next_monday(today), MORNING, tz)))
+    margin = timedelta(minutes=30)
+
+    def rounded(delta: timedelta) -> datetime:
+        moment = (now + delta).replace(second=0, microsecond=0)
+        return moment + timedelta(minutes=(5 - moment.minute % 5) % 5)
+
+    def today_at(key: str) -> datetime | None:
+        moment = datetime.combine(today, t[key], tz)
+        return moment if moment - now >= margin else None
+
+    candidates: list[Preset | None] = [
+        Preset("in-1h", rounded(timedelta(hours=1))),
+        Preset("in-3h", rounded(timedelta(hours=3))) if rounded(timedelta(hours=3)).date() == today else None,
+    ]
+    for key in ("noon", "afternoon", "evening"):
+        moment = today_at(key)
+        candidates.append(Preset(key, moment) if moment else None)
+    candidates.append(Preset("tomorrow", datetime.combine(today + timedelta(days=1), t["morning"], tz)))
+    if today.weekday() < 4:
+        candidates.append(Preset("weekend", datetime.combine(this_weekend(today), t["morning"], tz)))
+    candidates.append(Preset("next-week", datetime.combine(next_monday(today), t["morning"], tz)))
+    for item in custom or []:
+        at = parse_hhmm(item.get("time", ""), "09:00")
+        moment = datetime.combine(today, at, tz)
+        if moment <= now:
+            moment += timedelta(days=1)
+        candidates.append(Preset("custom", moment, item.get("label") or item.get("time")))
+
+    seen: set[datetime] = set()
+    presets: list[Preset] = []
+    for preset in candidates:
+        if preset and preset.moment not in seen:
+            seen.add(preset.moment)
+            presets.append(preset)
     return presets
 
 
@@ -62,6 +110,7 @@ def due_presets(today: date) -> list[tuple[str, date]]:
     return [
         ("today", today),
         ("tomorrow", today + timedelta(days=1)),
+        ("weekend", this_weekend(today)),
         ("next-week", next_monday(today)),
     ]
 
@@ -80,8 +129,20 @@ class QuickAdd:
 
 _RELATIVE = re.compile(r"\b(?:dans|in)\s+(\d{1,3})\s*(h|heures?|hours?|min|minutes?|mins?|j|jours?|days?)\b", re.I)
 _PART_OF_DAY = re.compile(
-    r"\b(demain|tomorrow)\s+(matin|morning|soir|evening|apres-midi|afternoon)\b|\b(ce soir|tonight|ce matin)\b", re.I
+    r"\b(demain|tomorrow)\s+(matin|morning|midi|noon|soir|evening|apres-midi|aprem|afternoon)\b|"
+    r"\b(ce soir|tonight|ce matin|a midi|ce midi|midi|at noon|noon|cet apres-midi|cet aprem|aprem|this afternoon)\b",
+    re.I,
 )
+_PART_KEYS = {"matin": "morning", "morning": "morning", "midi": "noon", "noon": "noon", "soir": "evening",
+              "evening": "evening", "tonight": "evening", "apres-midi": "afternoon", "aprem": "afternoon",
+              "afternoon": "afternoon"}
+
+
+def _part_key(phrase: str) -> str:
+    for word, key in _PART_KEYS.items():
+        if word in phrase:
+            return key
+    return "evening"
 _DAY_WORD = re.compile(
     r"\b(aujourd'hui|aujourdhui|today|apres-demain|apres demain|demain|tomorrow|ce week-?end|this weekend|"
     r"(?:la )?semaine prochaine|next week|(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|"
@@ -112,7 +173,8 @@ def _day_from_word(word: str, today: date) -> date:
     return next_weekday(today, _WEEKDAYS[word.split()[0]])
 
 
-def parse_quick_add(text: str, now: datetime, lists: dict[str, str] | None = None) -> QuickAdd:
+def parse_quick_add(text: str, now: datetime, lists: dict[str, str] | None = None,
+                    times: dict[str, str] | None = None) -> QuickAdd:
     """Extract due date, reminder, importance and target list from a typed task.
 
     ``lists`` maps list id -> display name; ``#name`` picks a list by (accent-insensitive) prefix.
@@ -151,15 +213,13 @@ def parse_quick_add(text: str, now: datetime, lists: dict[str, str] | None = Non
         reminder_only = True
         take(match)
     elif match := _PART_OF_DAY.search(folded):
+        hours = _times(times)
         if match.group(3):
-            phrase = match.group(3).lower()
-            day, at = today, (time(9, 0) if "matin" in phrase else EVENING)
+            day, at = today, hours[_part_key(match.group(3).lower())]
             reminder_only = True
         else:
             day = today + timedelta(days=1)
-            part = match.group(2).lower()
-            at = MORNING if part in ("matin", "morning") else (time(14, 0) if "midi" in part or part == "afternoon"
-                                                                 else EVENING)
+            at = hours[_part_key(match.group(2).lower())]
         take(match)
 
     if day is None and (match := _DATE.search(folded)):

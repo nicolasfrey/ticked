@@ -197,3 +197,33 @@ def test_list_create_rename_delete(env):
     engine.delete_list(created.id)
     assert created.id not in server.lists_ and store.list_name(created.id) is None
     assert not store.pending()  # queued changes for the deleted list are dropped
+
+
+def test_due_reminders_once_and_renamed_ids(env):
+    server, store, engine, list_id = env
+    fired = format_graph_datetime(NOW - timedelta(minutes=5))
+    future = format_graph_datetime(NOW + timedelta(hours=1))
+    old = format_graph_datetime(NOW - timedelta(days=2))
+    server.seed_task(list_id, title="ring", isReminderOn=True, reminderDateTime=fired)
+    server.seed_task(list_id, title="later", isReminderOn=True, reminderDateTime=future)
+    server.seed_task(list_id, title="too old", isReminderOn=True, reminderDateTime=old)
+    server.seed_task(list_id, title="done", isReminderOn=True, reminderDateTime=fired, status="completed")
+    engine.sync()
+    due = store.due_reminders(NOW)
+    assert [task.title for _, task in due] == ["ring"]
+    store.mark_notified(due[0][1])
+    assert store.due_reminders(NOW) == []
+    assert [task.title for task in store.fired_today(NOW, PARIS)] == ["ring"]
+    local_id = engine.add_task(list_id, {"title": "new"})
+    engine.sync()
+    assert local_id in engine.renamed and store.task(engine.renamed[local_id]).title == "new"
+
+
+def test_snoozed_reminder_rings_again(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="ring", isReminderOn=True,
+                               reminderDateTime=format_graph_datetime(NOW - timedelta(minutes=1)))
+    engine.sync()
+    store.mark_notified(store.due_reminders(NOW)[0][1])
+    engine.update_task(task_id, {"reminderDateTime": format_graph_datetime(NOW + timedelta(minutes=10))})
+    assert store.due_reminders(NOW + timedelta(minutes=11))[0][1].title == "ring"

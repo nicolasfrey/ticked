@@ -79,9 +79,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.failed_button.add_css_class("flat")
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Sync now (Ctrl+R)"))
         refresh.connect("clicked", lambda _b: on_sync_now())
-        self.list_menu = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self._list_menu(),
-                                        tooltip_text=_("List actions"))
-        for widget in (self.list_menu, refresh, self.sync_spinner, self.offline_icon, self.failed_button):
+        for widget in (refresh, self.sync_spinner, self.offline_icon, self.failed_button):
             content_header.pack_end(widget)
 
         self.new_task = Gtk.Entry(placeholder_text=_("Add a task — e.g. “Call Paul tomorrow 9am #work !”"),
@@ -115,7 +113,8 @@ class MainWindow(Adw.ApplicationWindow):
         tasks_view.set_content(Gtk.ScrolledWindow(child=Adw.Clamp(child=column, maximum_size=860), vexpand=True))
 
         # --- detail, as an overlay sidebar on the end side
-        self.detail = TaskDetail(engine, self.zone, self._changed, self._close_detail, self.toast_undo)
+        self.detail = TaskDetail(engine, self.zone, self._changed, self._close_detail, self.toast_undo,
+                                 lambda: self.prefs)
         self.detail_split = Adw.OverlaySplitView(sidebar_position=Gtk.PackType.END, show_sidebar=False,
                                                  min_sidebar_width=360, max_sidebar_width=460)
         self.detail_split.set_content(tasks_view)
@@ -134,8 +133,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _install_actions(self) -> None:
         for name, handler in (("rename-list", self._rename_list_dialog), ("delete-list", self._delete_list_dialog)):
-            action = Gio.SimpleAction.new(name, None)
-            action.connect("activate", lambda _a, _p, h=handler: h())
+            action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
+            action.connect("activate", lambda _a, param, h=handler: h(param.get_string()))
             self.add_action(action)
         show_flagged = Gio.SimpleAction.new_stateful(
             "show-flagged", None, GLib.Variant.new_boolean(self.prefs.get("show_flagged_emails", False)))
@@ -148,16 +147,20 @@ class MainWindow(Adw.ApplicationWindow):
         section.append(_("Show flagged emails list"), "win.show-flagged")
         menu.append_section(None, section)
         section = Gio.Menu()
+        section.append(_("Preferences"), "app.preferences")
         section.append(_("Sync now"), "app.sync")
         section.append(_("Sign out"), "app.sign-out")
         section.append(_("About Coche"), "app.about")
+        section.append(_("Quit"), "app.quit")
         menu.append_section(None, section)
         return menu
 
-    def _list_menu(self) -> Gio.Menu:
+    def _list_menu(self, list_id: str) -> Gio.Menu:
         menu = Gio.Menu()
-        menu.append(_("Rename list…"), "win.rename-list")
-        menu.append(_("Delete list…"), "win.delete-list")
+        for label, action in ((_("Rename list…"), "win.rename-list"), (_("Delete list…"), "win.delete-list")):
+            item = Gio.MenuItem.new(label, None)
+            item.set_action_and_target_value(action, GLib.Variant.new_string(list_id))
+            menu.append_item(item)
         return menu
 
     def _toggle_flagged(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
@@ -219,6 +222,7 @@ class MainWindow(Adw.ApplicationWindow):
         return [item for item in self.store.lists() if show_flagged or item.wellknown_name != "flaggedEmails"]
 
     def refresh(self) -> None:
+        self.detail.follow(self.engine.renamed)
         self._refreshing = True
         try:
             self._fill_sidebar()
@@ -236,7 +240,8 @@ class MainWindow(Adw.ApplicationWindow):
         selected = today_row
         for todo_list in self._visible_lists():
             icon = LIST_ICONS.get(todo_list.wellknown_name, "view-list-bullet-symbolic")
-            row = SidebarRow(todo_list.id, todo_list.name, icon, len(self.store.tasks(todo_list.id)))
+            menu = self._list_menu(todo_list.id) if todo_list.wellknown_name == "none" else None
+            row = SidebarRow(todo_list.id, todo_list.name, icon, len(self.store.tasks(todo_list.id)), menu)
             self.sidebar_list.append(row)
             if todo_list.id == self.current:
                 selected = row
@@ -253,9 +258,6 @@ class MainWindow(Adw.ApplicationWindow):
         now = datetime.now(self.zone)
         self.task_list.remove_all()
         is_today = self.current == TODAY_ID
-        self.list_menu.set_visible(not is_today)
-        self.lookup_action("delete-list").set_enabled(self._current_wellknown() == "none")
-        self.lookup_action("rename-list").set_enabled(self._current_wellknown() == "none")
         if is_today:
             self.content_page.set_title(_("Today"))
             for list_id, task in self.store.today(now, self.zone):
@@ -326,7 +328,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _parse(self, text: str):
         lists = {item.id: item.name for item in self.store.lists() if item.wellknown_name != "flaggedEmails"}
-        return parse_quick_add(text, datetime.now(self.zone), lists)
+        return parse_quick_add(text, datetime.now(self.zone), lists, self.prefs.get("times"))
 
     def _target(self, parsed) -> tuple[str | None, object]:
         """Where the task goes, and its due date (adding from Today with no date means today)."""
@@ -377,11 +379,31 @@ class MainWindow(Adw.ApplicationWindow):
             payload.update(reminder_payload(parsed.reminder))
         if parsed.important:
             payload["importance"] = "high"
-        self.engine.add_task(list_id, payload)
+        task_id = self.engine.add_task(list_id, payload)
         entry.set_text("")
         if list_id != self.current and self.current != TODAY_ID:
             self.toast(_("Added to {list}").format(list=self.store.list_name(list_id)))
         self._changed()
+        # open it at once, ready to add steps, a note, a reminder…
+        self.detail.show_task(task_id, focus_title=True)
+        self.detail_split.set_show_sidebar(True)
+
+    def show_task(self, task_id: str) -> None:
+        """From a notification: show the task in its list."""
+        task_id = self.engine.renamed.get(task_id, task_id)
+        list_id = self.store.task_list_id(task_id)
+        if not list_id:
+            return
+        self.current = list_id
+        self.refresh()
+        self.detail.show_task(task_id)
+        self.detail_split.set_show_sidebar(True)
+        self.split.set_show_content(True)
+
+    def reload_prefs(self) -> None:
+        self.prefs = settings.load()
+        self.lookup_action("show-flagged").set_state(GLib.Variant.new_boolean(self.prefs["show_flagged_emails"]))
+        self.refresh()
 
     # --- lists ----------------------------------------------------------------------------------------
 
@@ -421,14 +443,12 @@ class MainWindow(Adw.ApplicationWindow):
 
         self._online(lambda: self.engine.create_list(name), done, _("Could not create the list"))
 
-    def _rename_list_dialog(self) -> None:
-        list_id = self.current
+    def _rename_list_dialog(self, list_id: str) -> None:
         self._ask_name(_("Rename list"), self.store.list_name(list_id) or "", _("Rename"),
                        lambda name: self._online(lambda: self.engine.rename_list(list_id, name), lambda _r: None,
                                                  _("Could not rename the list")))
 
-    def _delete_list_dialog(self) -> None:
-        list_id = self.current
+    def _delete_list_dialog(self, list_id: str) -> None:
         name = self.store.list_name(list_id) or ""
         count = len(self.store.tasks(list_id, include_done=True))
         dialog = Adw.AlertDialog(
@@ -442,7 +462,8 @@ class MainWindow(Adw.ApplicationWindow):
         def on_response(_dialog, response: str) -> None:
             if response == "delete":
                 def done(_result) -> None:
-                    self.current = TODAY_ID
+                    if self.current == list_id:
+                        self.current = TODAY_ID
 
                 self._online(lambda: self.engine.delete_list(list_id), done, _("Could not delete the list"))
 
