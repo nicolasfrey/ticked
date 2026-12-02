@@ -7,7 +7,8 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}/coche"
 data="${XDG_DATA_HOME:-$HOME/.local/share}/coche"
 mkdir -p "$config" "$data"
 chmod 700 "$data"
-exec docker run --rm -it \
+tty=(); [ -t 0 ] && tty=(-it)
+exec docker run --rm "${tty[@]}" \
   --user "$(id -u):$(id -g)" \
   -v "$PWD":/app:ro \
   -v "$config":/xdg/config/coche:ro \
