@@ -258,7 +258,8 @@ class TaskDetail(Gtk.Box):
         self._note_hint = Gtk.Label(label=_("Add a note"), xalign=0, margin_start=14, margin_top=10, can_target=False,
                                     valign=Gtk.Align.START)
         self._note_hint.add_css_class("dim-label")
-        self._note.get_buffer().connect("changed", lambda b: self._note_hint.set_visible(b.get_char_count() == 0))
+        self._note.get_buffer().connect("changed", lambda b: self._note_hint.set_visible(
+            not b.get_text(b.get_start_iter(), b.get_end_iter(), False).strip()))
         focus = Gtk.EventControllerFocus()
         focus.connect("leave", self._save_note)
         self._note.add_controller(focus)
@@ -372,7 +373,8 @@ class TaskDetail(Gtk.Box):
         self._due.show_value(local_due_date(task.due, self.zone))
         self._reminder.show_value(task.reminder.astimezone(self.zone) if task.reminder_on and task.reminder else None)
         self._repeat.set_selected(self._repeat_kinds.index(recurrence_kind(task.recurrence)))
-        self._note.get_buffer().set_text(task.note)
+        # the phone stores an "empty" note as a line break: show it as empty, so the placeholder shows
+        self._note.get_buffer().set_text(task.note if task.note.strip() else "")
         self._created.set_label(self._created_text(task))
         kind = recurrence_kind(task.recurrence)
         self._repeat.set_subtitle(self._custom_text(task.recurrence) if kind == "custom" else "")
@@ -634,7 +636,8 @@ class TaskDetail(Gtk.Box):
         buffer = self._note.get_buffer()
         text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
         raw = self.engine.store.raw_task(self.task_id) or {}
-        if text != (raw.get("body") or {}).get("content", ""):
+        stored = (raw.get("body") or {}).get("content", "")
+        if text.strip() != stored.strip() or (text.strip() and text != stored):
             self._edit({"body": {"content": text, "contentType": "text"}})
 
     def _add_step(self, row: Gtk.Entry) -> None:
