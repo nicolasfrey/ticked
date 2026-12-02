@@ -235,7 +235,29 @@ class CocheApp(Adw.Application):
         about.present(self.window)
 
 
+def _guard_criticals() -> None:
+    """A GTK critical once looped endlessly (6.7 GB of log, 02/12/2026, not reproduced): log the Python stack of the
+    first one, and stop the app after 1000 rather than fill the disk."""
+    import os
+    import traceback
+
+    state = {"count": 0}
+
+    def handler(domain, level, message, _data=None):
+        state["count"] += 1
+        if state["count"] == 1:
+            log.error("first GTK critical: %s: %s\n%s", domain, message, "".join(traceback.format_stack()))
+        elif state["count"] == 1000:
+            log.error("1000 GTK criticals: stopping Coche")
+            os._exit(3)
+
+    for domain in ("Gtk", "Adw", "GLib-GObject", None):
+        GLib.log_set_handler(domain, GLib.LogLevelFlags.LEVEL_CRITICAL | GLib.LogLevelFlags.LEVEL_WARNING, handler,
+                             None)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
     i18n.setup()
+    _guard_criticals()
     return CocheApp().run(sys.argv)
