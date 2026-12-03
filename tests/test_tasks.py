@@ -135,3 +135,18 @@ def test_refused_changes_grouped_by_task(svc):
     service.retry_refused(task_id)
     engine.sync()
     assert service.refused() == [] and service.pending_count() == 0
+
+
+def test_rolling_due_windows_never_overlap(svc):
+    from datetime import timedelta
+
+    from ticked.tasks import NEXT_7, NEXT_30
+
+    service, server, engine, list_id = svc
+    now = datetime(2026, 12, 3, 10, tzinfo=PARIS)
+    for title, offset in (("today", 0), ("tomorrow", 1), ("in 7", 7), ("in 8", 8), ("in 30", 30), ("in 31", 31)):
+        service.quick_add(QuickAdd(title=title, due=TODAY_DATE + timedelta(days=offset)), list_id, TODAY_DATE)
+    assert [task.title for _l, task in service.view(NEXT_7, now)] == ["tomorrow", "in 7"]
+    assert [task.title for _l, task in service.view(NEXT_30, now)] == ["in 8", "in 30"]
+    typed = service.quick_add(QuickAdd(title="typed here"), NEXT_7, TODAY_DATE)
+    assert typed.task_id in [task.id for _l, task in service.view(NEXT_7, now)]

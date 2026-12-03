@@ -575,3 +575,9 @@ msgstr "Fin de la semaine prochaine"
 
 msgid "End of the month"
 msgstr "Fin du mois"
+
+msgid "Next 7 days"
+msgstr "7 prochains jours"
+
+msgid "Next 30 days"
+msgstr "30 prochains jours"

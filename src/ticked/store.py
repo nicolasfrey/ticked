@@ -247,6 +247,15 @@ class Store:
 
         return sorted(picked, key=order)
 
+    def due_between(self, first: date, last: date, zone: ZoneInfo) -> list[tuple[str, Task]]:
+        """Open tasks due from ``first`` to ``last`` (local days, both included), soonest first."""
+        picked = []
+        for list_id, task in self._open_tasks():
+            due = local_due_date(task.due, zone)
+            if due is not None and first <= due <= last:
+                picked.append((due, task.title.lower(), list_id, task))
+        return [(list_id, task) for _due, _title, list_id, task in sorted(picked, key=lambda item: item[:2])]
+
     def _open_tasks(self, include_done: bool = False) -> list[tuple[str, Task]]:
         query = "SELECT list_id, data FROM tasks" + ("" if include_done else " WHERE status != 'completed'")
         with self._lock:

@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, GLib, Gtk
 
 from ..i18n import _
 from ..models import Task, local_due_date
@@ -73,29 +73,52 @@ def describe_day(day: date, today: date) -> str:
     return day.strftime("%d %b %Y")
 
 
-def task_badges(task: Task, zone: ZoneInfo, now: datetime, list_name: str | None = None) -> tuple[str, bool]:
-    """Subtitle for a task row, and whether it is overdue."""
+LATE, TODAY_TONE = "late", "today"  # tones of a badge: red when late, accent colour when it is for today
+
+
+def task_badges(
+    task: Task, zone: ZoneInfo, now: datetime, list_name: str | None = None
+) -> list[tuple[str, str | None]]:
+    """The pieces of a task row's subtitle, each with its tone (None, LATE or TODAY_TONE)."""
     today = now.astimezone(zone).date()
-    parts: list[str] = []
-    overdue = False
+    parts: list[tuple[str, str | None]] = []
     if list_name:
-        parts.append(list_name)
+        parts.append((list_name, None))
     due = local_due_date(task.due, zone)
     if due:
-        overdue = due < today and not task.done
-        parts.append(_("Due {day}").format(day=describe_day(due, today)))
+        tone = None if task.done else (LATE if due < today else TODAY_TONE if due == today else None)
+        parts.append((_("Due {day}").format(day=describe_day(due, today)), tone))
     if task.reminder_on and task.reminder:
         local = task.reminder.astimezone(zone)
-        parts.append("⏰ " + (local.strftime("%H:%M") if local.date() == today else describe_day(local.date(), today)))
+        text = "⏰ " + (local.strftime("%H:%M") if local.date() == today else describe_day(local.date(), today))
+        parts.append((text, TODAY_TONE if local.date() == today and not task.done else None))
     if task.recurrence:
-        parts.append("↻")
+        parts.append(("↻", None))
     if task.steps:
-        parts.append(f"{sum(step.checked for step in task.steps)}/{len(task.steps)}")
+        parts.append((f"{sum(step.checked for step in task.steps)}/{len(task.steps)}", None))
     if task.note.strip():
-        parts.append("✎")
+        parts.append(("✎", None))
     if task.has_attachments:
-        parts.append("📎")
-    return "  ·  ".join(parts), overdue
+        parts.append(("📎", None))
+    return parts
+
+
+def _hex(rgba) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*(round(channel * 255) for channel in (rgba.red, rgba.green, rgba.blue)))
+
+
+def badges_markup(parts: list[tuple[str, str | None]]) -> str:
+    """Pango markup: the theme's accent colour for today, its error red for late."""
+    style = Adw.StyleManager.get_default()
+    colours = {
+        TODAY_TONE: _hex(style.get_accent_color_rgba()),
+        LATE: "#ff938c" if style.get_dark() else "#c01c28",  # libadwaita's error colours
+    }
+    pieces = []
+    for text, tone in parts:
+        escaped = GLib.markup_escape_text(text)
+        pieces.append(f'<span foreground="{colours[tone]}">{escaped}</span>' if tone else escaped)
+    return "  ·  ".join(pieces)
 
 
 class TaskRow(Adw.ActionRow):
@@ -109,14 +132,11 @@ class TaskRow(Adw.ActionRow):
         on_toggle_important: Callable[[str, bool], None],
         list_name: str | None = None,
     ) -> None:
-        super().__init__(activatable=True, use_markup=False)
+        super().__init__(activatable=True, use_markup=True)  # markup for the coloured badges
         self.task_id = task.id
         self.list_id = list_id
-        self.set_title(task.title or _("(untitled)"))
-        subtitle, overdue = task_badges(task, zone, now, list_name)
-        self.set_subtitle(subtitle)
-        if overdue:
-            self.add_css_class("error")
+        self.set_title(GLib.markup_escape_text(task.title or _("(untitled)")))
+        self.set_subtitle(badges_markup(task_badges(task, zone, now, list_name)))
         if task.done:
             self.add_css_class("dim-label")
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import mimetypes
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -36,7 +36,10 @@ from .sync import SyncEngine
 from .when import QuickAdd
 
 TODAY, IMPORTANT, PLANNED, ALL, SEARCH = "__today__", "__important__", "__planned__", "__all__", "__search__"
-SMART_VIEWS = (TODAY, IMPORTANT, PLANNED, ALL)
+NEXT_7, NEXT_30 = "__next7__", "__next30__"
+SMART_VIEWS = (TODAY, IMPORTANT, NEXT_7, NEXT_30, PLANNED, ALL)
+# rolling windows of due dates, one view per task: Today keeps today and what is late
+DUE_WINDOWS = {NEXT_7: (1, 7), NEXT_30: (8, 30)}
 FLAGGED_EMAILS = "flaggedEmails"
 
 
@@ -109,6 +112,10 @@ class TaskService:
         """(list id, task) of a computed view."""
         if view_id == TODAY:
             return self._store.today(now, self.zone)
+        if view_id in DUE_WINDOWS:
+            first, last = DUE_WINDOWS[view_id]
+            today = now.astimezone(self.zone).date()
+            return self._store.due_between(today + timedelta(days=first), today + timedelta(days=last), self.zone)
         if view_id == IMPORTANT:
             return self._store.important()
         if view_id == PLANNED:
@@ -150,6 +157,8 @@ class TaskService:
         due = parsed.due
         if current in (TODAY, PLANNED) and due is None and parsed.reminder is None:
             due = today  # so the new task shows up where it was typed
+        elif current in DUE_WINDOWS and due is None:
+            due = today + timedelta(days=DUE_WINDOWS[current][0])
         return list_id, due, parsed.important or current == IMPORTANT
 
     def quick_add(self, parsed: QuickAdd, current: str, today: date) -> Placed | None:

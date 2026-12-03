@@ -13,7 +13,7 @@ from .. import settings
 from ..i18n import _
 from ..models import local_zone
 from ..sync import SyncReport
-from ..tasks import ALL, IMPORTANT, PLANNED, SEARCH, SMART_VIEWS, TODAY, TaskService
+from ..tasks import ALL, IMPORTANT, NEXT_7, NEXT_30, PLANNED, SEARCH, SMART_VIEWS, TODAY, TaskService
 from ..when import parse_quick_add
 from .background import describe_error, run_in_background
 from .detail import TaskDetail
@@ -342,14 +342,21 @@ class MainWindow(Adw.ApplicationWindow):
     def _fill_sidebar(self) -> None:
         self.sidebar_list.remove_all()
         now = datetime.now(self.zone)
+        titles = self._view_titles()
         views = (
-            (TODAY_ID, _("Today"), "weather-clear-symbolic", len(self.tasks.view(TODAY_ID, now))),
-            (IMPORTANT_ID, _("Important (view)"), "starred-symbolic", len(self.tasks.view(IMPORTANT_ID, now))),
-            (PLANNED_ID, _("Planned"), "x-office-calendar-symbolic", len(self.tasks.view(PLANNED_ID, now))),
-            (ALL_ID, _("All"), "view-list-bullet-symbolic", len(self.tasks.view(ALL_ID, now))),
+            (TODAY_ID, "weather-clear-symbolic"),
+            (IMPORTANT_ID, "starred-symbolic"),
+            (NEXT_7, "media-seek-forward-symbolic"),
+            (NEXT_30, "media-skip-forward-symbolic"),
+            (PLANNED_ID, "x-office-calendar-symbolic"),
+            (ALL_ID, "view-list-bullet-symbolic"),
         )
         selected = None
-        for view_id, label, icon, count in views:
+        for view_id, icon in views:
+            count = len(self.tasks.view(view_id, now))
+            if view_id in (NEXT_7, NEXT_30) and not count and view_id != self.current:
+                continue  # nothing due in that window: no row
+            label = titles[view_id]
             row = SidebarRow(view_id, label, icon, count)
             self.sidebar_list.append(row)
             if selected is None or view_id == self.current:
@@ -386,16 +393,22 @@ class MainWindow(Adw.ApplicationWindow):
     def _current_wellknown(self) -> str:
         return next((item.wellknown_name for item in self.tasks.lists() if item.id == self.current), "none")
 
-    def _fill_tasks(self) -> None:
-        now = datetime.now(self.zone)
-        self.task_list.remove_all()
-        views = {
+    @staticmethod
+    def _view_titles() -> dict[str, str]:
+        return {
             TODAY_ID: _("Today"),
             IMPORTANT_ID: _("Important (view)"),
+            NEXT_7: _("Next 7 days"),
+            NEXT_30: _("Next 30 days"),
             PLANNED_ID: _("Planned"),
             ALL_ID: _("All"),
             SEARCH_ID: _("Search"),
         }
+
+    def _fill_tasks(self) -> None:
+        now = datetime.now(self.zone)
+        self.task_list.remove_all()
+        views = self._view_titles()
         if self.current in views:
             self.content_page.set_title(views[self.current])
             for list_id, task in self.tasks.view(self.current, now, self.search.get_text()):
