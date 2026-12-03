@@ -36,6 +36,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.current = TODAY_ID
         self._refreshing = False
         self._install_actions()
+        style = Adw.StyleManager.get_default()  # badge colours are baked into the rows: redraw on a theme change
+        for prop in ("notify::dark", "notify::accent-color-rgba"):
+            style.connect(prop, lambda *_a: self.refresh() if self.tasks else None)
 
         self.toasts = Adw.ToastOverlay()
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
