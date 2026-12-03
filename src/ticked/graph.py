@@ -6,32 +6,19 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from .models import Task, TodoList
+from .ports import DeltaPage, ProviderError, ProviderOffline
 
 GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
 TokenProvider = Callable[[bool], str]  # force_refresh -> access token
 
 
-class GraphError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
-        super().__init__(f"{status} {code}: {message}")
-        self.status = status
-        self.code = code
-        self.message = message
-
-
-@dataclass
-class DeltaPage:
-    """Result of a delta round: changed items, removed ids and the link for the next round."""
-
-    changed: list[dict[str, Any]] = field(default_factory=list)
-    removed: list[str] = field(default_factory=list)
-    delta_link: str | None = None
+class GraphError(ProviderError):
+    """Microsoft Graph refused a request."""
 
 
 class GraphClient:
@@ -59,7 +46,10 @@ class GraphClient:
         attempt = 0
         while True:
             headers = {"Authorization": f"Bearer {self._token_provider(refreshed)}"}
-            response = self._http.request(method, url, headers=headers, **kwargs)
+            try:
+                response = self._http.request(method, url, headers=headers, **kwargs)
+            except httpx.TransportError as exc:  # infrastructure detail: the engine only knows ProviderOffline
+                raise ProviderOffline(str(exc)) from exc
             if response.status_code == 401 and not refreshed:
                 refreshed = True
                 continue

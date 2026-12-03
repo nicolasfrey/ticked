@@ -376,6 +376,11 @@ class Store:
     def entry(self, seq: int) -> OutboxEntry | None:
         return next((item for item in self.pending() if item.seq == seq), None)
 
+    def forget_pending(self, task_id: str) -> None:
+        """Drop every change still queued for a task (it never reached the server)."""
+        with self.transaction() as db:
+            db.execute("DELETE FROM outbox WHERE task_id = ? AND state = 'pending'", (task_id,))
+
     def done(self, seq: int) -> None:
         with self.transaction() as db:
             db.execute("DELETE FROM outbox WHERE seq = ?", (seq,))

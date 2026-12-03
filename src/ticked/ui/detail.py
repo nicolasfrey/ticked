@@ -18,7 +18,7 @@ import threading
 
 from ..auth import cache_dir
 from ..files import attachment_path, write_private
-from ..graph import GraphError
+from ..ports import ProviderError as GraphError
 from ..models import (
     REPEAT_KINDS,
     describe_recurrence,

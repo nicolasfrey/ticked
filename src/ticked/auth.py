@@ -11,6 +11,8 @@ from typing import Protocol
 
 import msal
 
+from .ports import ProviderOffline
+
 SCOPES = ["Tasks.ReadWrite", "User.Read"]  # offline_access is added by MSAL
 # Public client registered for personal Microsoft accounts only (02/12/2026): not a secret, meant to ship in the app.
 DEFAULT_CLIENT_ID = "9126e163-9b9e-47fa-9e7d-630104378b44"
@@ -144,7 +146,12 @@ class Auth:
         accounts = self._app.get_accounts()
         if not accounts:
             raise NotSignedIn("not signed in")
-        result = self._app.acquire_token_silent(SCOPES, account=accounts[0], force_refresh=force_refresh)
+        try:
+            result = self._app.acquire_token_silent(SCOPES, account=accounts[0], force_refresh=force_refresh)
+        except Exception as exc:  # MSAL talks through `requests`: a network failure is "offline", not a bug
+            if type(exc).__module__.startswith(("requests", "urllib3")):
+                raise ProviderOffline(str(exc)) from exc
+            raise
         if not result:
             raise NotSignedIn("session expired, sign in again")
         self._check(result)

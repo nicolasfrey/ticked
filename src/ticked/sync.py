@@ -14,11 +14,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
 
-from .graph import GraphClient, GraphError
+from .ports import ProviderError, ProviderOffline, TaskRepository, TodoProvider
 from .models import TodoList
-from .store import OutboxEntry, Store, is_local, new_local_id
+from .store import OutboxEntry, is_local, new_local_id
 
 MAX_ATTEMPTS = 3
 RETRY_LATER = {429, 500, 502, 503, 504}
@@ -41,7 +40,7 @@ class SyncReport:
 
 
 class SyncEngine:
-    def __init__(self, store: Store, client: GraphClient, now: Callable[[], datetime] = _now_utc) -> None:
+    def __init__(self, store: TaskRepository, client: TodoProvider, now: Callable[[], datetime] = _now_utc) -> None:
         self.store = store
         self.client = client
         self._now = now
@@ -85,7 +84,7 @@ class SyncEngine:
         with self.store.transaction() as db:
             self.store.delete_task(task_id)
             if is_local(task_id):  # never reached the server: forget every queued change instead
-                db.execute("DELETE FROM outbox WHERE task_id = ? AND state = 'pending'", (task_id,))
+                self.store.forget_pending(task_id)
             else:
                 self.store.enqueue("delete_task", list_id, task_id)
 
@@ -152,7 +151,7 @@ class SyncEngine:
     def delete_list(self, list_id: str) -> None:
         try:
             self.client.delete_list(list_id)
-        except GraphError as exc:
+        except ProviderError as exc:
             if exc.status != 404:
                 raise
         self.store.delete_list(list_id)
@@ -164,7 +163,7 @@ class SyncEngine:
         try:
             if self.push(report):
                 self.pull(report)
-        except httpx.TransportError as exc:
+        except ProviderOffline as exc:
             report.offline = True
             report.errors.append(f"network: {exc}")
         return report
@@ -177,7 +176,7 @@ class SyncEngine:
                 continue
             try:
                 self._apply(entry)
-            except GraphError as exc:
+            except ProviderError as exc:
                 if exc.status == 404 and entry.op != "create_task":
                     self.store.done(entry.seq)  # the target is gone on the server: nothing left to do
                     continue
@@ -211,7 +210,7 @@ class SyncEngine:
         elif entry.op == "delete_step":
             self.client.delete_step(entry.list_id, entry.task_id, entry.step_id)
         else:
-            raise GraphError(0, "unknownOp", entry.op)
+            raise ProviderError(0, "unknownOp", entry.op)
 
     def _last_pending_for(self, task_id: str | None, seq: int) -> bool:
         return not any(item.task_id == task_id and item.seq != seq for item in self.store.pending())
@@ -258,7 +257,7 @@ class SyncEngine:
         full = link is None
         try:
             page = self.client.delta_tasks(list_id, link)
-        except GraphError as exc:
+        except ProviderError as exc:
             if link is None or exc.status not in (400, 410):
                 raise
             page = self.client.delta_tasks(list_id, None)  # stale delta token: start over

@@ -8,9 +8,9 @@ from __future__ import annotations
 import itertools
 from typing import Any
 
-import httpx
 
-from ticked.graph import DeltaPage, GraphError
+from ticked.graph import GraphError
+from ticked.ports import DeltaPage, ProviderOffline
 from ticked.models import TodoList
 
 
@@ -55,7 +55,7 @@ class FakeTodoServer:
     def _guard(self, name: str) -> None:
         self.calls.append(name)
         if self.offline:
-            raise httpx.ConnectError("offline")
+            raise ProviderOffline("offline")
         if self.fail_next:
             raise self.fail_next.pop(0)
 

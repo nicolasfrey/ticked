@@ -12,6 +12,7 @@ from collections.abc import Callable
 from gi.repository import GLib
 
 from ..auth import AuthError, NotSignedIn
+from ..ports import ProviderOffline
 from ..sync import SyncEngine, SyncReport
 
 log = logging.getLogger(__name__)
@@ -98,9 +99,11 @@ class SyncController:
         except AuthError as exc:
             GLib.idle_add(self._signed_out, str(exc))
             return
-        except Exception as exc:  # token refresh without network surfaces as a requests error
-            log.warning("sync failed: %s", exc)
+        except ProviderOffline as exc:  # token refresh without network
             report = SyncReport(offline=True, errors=[str(exc)])
+        except Exception as exc:  # a bug, a database error…: not "offline", and keep the trace
+            log.exception("sync failed")
+            report = SyncReport(errors=[f"{type(exc).__name__}: {exc}"], failed=1)
         GLib.idle_add(self._finished, report)
 
     def _signed_out(self, message: str) -> bool:
