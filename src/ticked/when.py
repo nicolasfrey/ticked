@@ -315,3 +315,47 @@ def parse_quick_add(
         title = re.sub(r"\s{2,}", " ", "".join(keep)).strip(" ,;-")
         result.title = title or text.strip()
     return result
+
+
+# --- "#list" completion ---------------------------------------------------------------------------------
+
+
+@dataclass
+class ListTag:
+    """The "#…" word under the cursor of the quick-add entry."""
+
+    start: int  # index of "#"
+    end: int  # end of the word
+    prefix: str  # what was typed after "#"
+
+
+def list_tag_at(text: str, cursor: int) -> ListTag | None:
+    """The list tag being typed at ``cursor``, if any ("#" at the start of a word, cursor inside the word)."""
+    start = cursor
+    while start > 0 and not text[start - 1].isspace():
+        start -= 1
+    if start >= len(text) or text[start] != "#" or cursor == start:
+        return None
+    end = cursor
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    return ListTag(start, end, text[start + 1 : cursor])
+
+
+def tag_for(name: str) -> str:
+    """How a list name is typed after "#": no spaces, so the parser reads it as one word."""
+    return name.replace(" ", "")
+
+
+def lists_matching(prefix: str, lists: dict[str, str]) -> list[tuple[str, str]]:
+    """(id, name) of the lists a "#prefix" can mean, as the parser matches them (accents and case ignored)."""
+    wanted = _fold(prefix)
+    hits = [(lid, name) for lid, name in lists.items() if _fold(tag_for(name)).startswith(wanted)]
+    return sorted(hits, key=lambda item: _fold(item[1]))
+
+
+def complete_tag(text: str, tag: ListTag, name: str) -> tuple[str, int]:
+    """The text with the tag replaced by the chosen list, and where the cursor goes (after a space)."""
+    before, after = text[: tag.start], text[tag.end :].lstrip(" ")
+    inserted = f"#{tag_for(name)} "
+    return before + inserted + after, len(before) + len(inserted)

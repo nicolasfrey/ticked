@@ -17,6 +17,7 @@ from ..tasks import ALL, IMPORTANT, PLANNED, SEARCH, SMART_VIEWS, TODAY, TaskSer
 from ..when import parse_quick_add
 from .background import describe_error, run_in_background
 from .detail import TaskDetail
+from .list_completion import ListCompletion
 from .rows import SidebarRow, TaskRow, describe_day
 
 LIST_ICONS = {"defaultList": "view-list-symbolic", "flaggedEmails": "mail-mark-important-symbolic"}
@@ -108,6 +109,7 @@ class MainWindow(Adw.ApplicationWindow):
         )
         self.new_task.connect("activate", self._add_task)
         self.new_task.connect("changed", self._preview_task)
+        self._list_completion = ListCompletion(self.new_task, self._list_names)
         self.preview = Gtk.Label(xalign=0, margin_start=12, visible=False)
         self.preview.add_css_class("dim-label")
         self.preview.add_css_class("caption")
@@ -493,9 +495,11 @@ class MainWindow(Adw.ApplicationWindow):
 
     # --- quick add ------------------------------------------------------------------------------------
 
+    def _list_names(self) -> dict[str, str]:
+        return {item.id: item.name for item in self.tasks.lists(include_flagged=False)} if self.tasks else {}
+
     def _parse(self, text: str):
-        lists = {item.id: item.name for item in self.tasks.lists(include_flagged=False)}
-        return parse_quick_add(text, datetime.now(self.zone), lists, self.prefs.get("times"))
+        return parse_quick_add(text, datetime.now(self.zone), self._list_names(), self.prefs.get("times"))
 
     def _preview_task(self, entry: Gtk.Entry) -> None:
         text = entry.get_text().strip()

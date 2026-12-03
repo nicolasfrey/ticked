@@ -5,7 +5,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ticked.when import due_presets, parse_quick_add, reminder_presets, this_weekend
+from ticked.when import (
+    complete_tag,
+    due_presets,
+    list_tag_at,
+    lists_matching,
+    parse_quick_add,
+    reminder_presets,
+    this_weekend,
+)
 
 PARIS = ZoneInfo("Europe/Paris")
 WED = datetime(2026, 12, 2, 11, 20, tzinfo=PARIS)  # a Wednesday
@@ -151,3 +159,31 @@ def test_list_tag_leaves_the_title_even_right_after_a_time():
     assert parsed.title == "Appeler Paul" and parsed.list_id == "L1" and parsed.important
     monday = parse_quick_add("Appeler Paul lundi 9h", now)
     assert monday.title == "Appeler Paul" and monday.reminder == datetime(2026, 12, 7, 9, tzinfo=now.tzinfo)
+
+
+TAG_LISTS = {"L1": "Tâches", "L2": "Liste de courses", "L3": "StanConseil", "L4": "Stage"}
+
+
+def test_list_tag_at_cursor():
+    assert list_tag_at("Appeler #bo", 11).prefix == "bo"
+    assert list_tag_at("Appeler #", 9).prefix == ""
+    assert list_tag_at("Appeler #bo demain", 10).prefix == "b"  # cursor inside the word
+    assert list_tag_at("Appeler a#bo", 12) is None  # "#" inside a word is not a tag
+    assert list_tag_at("Appeler #bo ", 12) is None  # the word is finished
+    assert list_tag_at("Appeler", 7) is None
+
+
+def test_lists_matching_like_the_parser():
+    assert [name for _id, name in lists_matching("sta", TAG_LISTS)] == ["Stage", "StanConseil"]
+    assert [name for _id, name in lists_matching("tach", TAG_LISTS)] == ["Tâches"]  # accents ignored
+    assert [name for _id, name in lists_matching("listede", TAG_LISTS)] == ["Liste de courses"]
+    assert len(lists_matching("", TAG_LISTS)) == 4
+
+
+def test_complete_tag_and_parse_back():
+    text = "Acheter du pain #lis demain"
+    tag = list_tag_at(text, 20)
+    completed, cursor = complete_tag(text, tag, "Liste de courses")
+    assert completed == "Acheter du pain #Listedecourses demain" and completed[cursor:] == "demain"
+    now = datetime(2026, 12, 3, 16, 30, tzinfo=ZoneInfo("Europe/Paris"))
+    assert parse_quick_add(completed, now, TAG_LISTS).list_id == "L2"
