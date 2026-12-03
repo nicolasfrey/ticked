@@ -50,6 +50,16 @@ class Placed:
     list_id: str
 
 
+@dataclass
+class Refused:
+    """A task whose changes the server refused: they wait for the user to retry or abandon them."""
+
+    task_id: str
+    title: str
+    error: str
+    changes: int
+
+
 class TaskService:
     def __init__(
         self, engine: SyncEngine, store: Store, attachments: AttachmentProvider, files_cache: Path, zone: ZoneInfo
@@ -112,8 +122,24 @@ class TaskService:
     def pending_count(self) -> int:
         return len(self._store.pending())
 
-    def failed_changes(self) -> list[Any]:
-        return self._store.failed()
+    def refused(self) -> list[Refused]:
+        by_task: dict[str, Refused] = {}
+        for entry in self._store.failed():
+            if not entry.task_id:
+                continue
+            item = by_task.get(entry.task_id)
+            if item is None:
+                task = self._store.task(entry.task_id)
+                title = task.title if task else (entry.payload or {}).get("title", "")
+                item = by_task[entry.task_id] = Refused(entry.task_id, title, entry.last_error or "", 0)
+            item.changes += 1
+        return list(by_task.values())
+
+    def retry_refused(self, task_id: str) -> None:
+        self._engine.retry_refused(task_id)
+
+    def abandon_refused(self, task_id: str) -> None:
+        self._engine.abandon_refused(task_id)
 
     # --- tasks ----------------------------------------------------------------------------------------
 

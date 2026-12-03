@@ -119,3 +119,19 @@ def test_forget_everything(svc):
     service.quick_add(QuickAdd(title="x"), list_id, TODAY_DATE)
     service.forget_everything()
     assert service.lists() == [] and service.pending_count() == 0
+
+
+def test_refused_changes_grouped_by_task(svc):
+    from ticked.graph import GraphError
+
+    service, server, engine, list_id = svc
+    task_id = service.quick_add(QuickAdd(title="x"), list_id, TODAY_DATE).task_id
+    for _ in range(3):
+        server.fail_next.append(GraphError(400, "invalidRequest", "nope"))
+        engine.sync()
+    service.add_step(task_id, "step")
+    refused = service.refused()
+    assert [(item.title, item.changes) for item in refused] == [("x", 1)] and "nope" in refused[0].error
+    service.retry_refused(task_id)
+    engine.sync()
+    assert service.refused() == [] and service.pending_count() == 0

@@ -316,3 +316,91 @@ def test_rename_is_visible_atomically(env):
     engine.complete_task(local_id)
     engine.sync()
     assert next(iter(server.tasks_[list_id].values()))["status"] == "completed"
+
+
+def _refused_three_times(server, engine, entries=1):
+    """Three syncs where the server refuses each of the first ``entries`` queued changes."""
+    for _ in range(3):
+        server.fail_next.extend(GraphError(400, "invalidRequest", "nope") for _ in range(entries))
+        engine.sync()
+
+
+def test_refused_change_keeps_local_copy_and_blocks_later_ones(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.update_task(task_id, {"title": "bad"})
+    _refused_three_times(server, engine)
+    engine.update_task(task_id, {"importance": "high"})
+    server.tasks_[list_id][task_id]["title"] = "server"
+    server._touch(list_id, task_id)
+    engine.sync()
+    assert store.task(task_id).title == "bad"  # not overwritten by the server's copy
+    assert len(store.pending()) == 1  # the later change waits behind the refused one
+    assert server.tasks_[list_id][task_id]["importance"] == "normal"
+
+
+def test_retry_sends_refused_then_waiting_changes_in_order(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.update_task(task_id, {"title": "first"})
+    _refused_three_times(server, engine)
+    engine.update_task(task_id, {"title": "second"})
+    engine.retry_refused(task_id)
+    report = engine.sync()
+    assert report.pushed == 2 and not store.failed() and not store.pending()
+    assert server.tasks_[list_id][task_id]["title"] == "second"
+
+
+def test_refused_creation_keeps_its_steps_waiting(env):
+    server, store, engine, list_id = env
+    engine.sync()
+    task_id = engine.add_task(list_id, {"title": "new"})
+    _refused_three_times(server, engine)
+    engine.add_step(task_id, "step")
+    engine.sync()
+    assert store.task(task_id).steps[0].title == "step"  # the step was not thrown away
+    assert [entry.op for entry in store.failed()] == ["create_task"]
+    assert [entry.op for entry in store.pending()] == ["add_step"]
+    engine.retry_refused(task_id)
+    engine.sync()
+    server_id = engine.renamed[task_id]
+    assert [item["displayName"] for item in server.tasks_[list_id][server_id]["checklistItems"]] == ["step"]
+
+
+def test_abandon_restores_server_copy_or_drops_unsent_task(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="server")
+    engine.sync()
+    local_id = engine.add_task(list_id, {"title": "never sent"})
+    engine.update_task(task_id, {"title": "mine"})
+    _refused_three_times(server, engine, entries=2)
+    assert len(store.failed()) == 2
+    engine.abandon_refused(task_id)
+    engine.abandon_refused(local_id)
+    engine.sync()
+    assert store.task(task_id).title == "server"
+    assert store.task(local_id) is None and not store.failed() and not store.pending()
+
+
+def test_unauthorized_waits_without_counting(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.update_task(task_id, {"title": "edited"})
+    for _ in range(5):
+        server.fail_next.append(GraphError(401, "unauthenticated", "sign in"))
+        engine.sync()
+    assert not store.failed() and store.pending()[0].attempts == 0
+
+
+def test_deleting_a_task_drops_its_refused_changes(env):
+    server, store, engine, list_id = env
+    task_id = server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.update_task(task_id, {"title": "bad"})
+    _refused_three_times(server, engine)
+    engine.delete_task(task_id)
+    engine.sync()
+    assert task_id not in server.tasks_[list_id] and not store.failed()

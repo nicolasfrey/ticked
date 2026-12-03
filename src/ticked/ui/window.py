@@ -134,6 +134,10 @@ class MainWindow(Adw.ApplicationWindow):
         tasks_view = Adw.ToolbarView()
         tasks_view.add_top_bar(content_header)
         tasks_view.set_content(Gtk.ScrolledWindow(child=column, vexpand=True))  # full width
+        # a click on empty space (not a task, the entry or a button) hides the details
+        outside = Gtk.GestureClick(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        outside.connect("pressed", self._on_tasks_pressed)
+        tasks_view.add_controller(outside)
 
         # --- detail, as an overlay sidebar on the end side
         self.detail = TaskDetail(
@@ -218,6 +222,7 @@ class MainWindow(Adw.ApplicationWindow):
         if switched:
             self.current = TODAY_ID
             self._close_detail()
+            self._show_refused()
         self.show_main()
 
     def toast(self, text: str) -> None:
@@ -245,21 +250,64 @@ class MainWindow(Adw.ApplicationWindow):
     def sync_finished(self, report: SyncReport) -> None:
         self.sync_spinner.set_visible(False)
         self.offline_icon.set_visible(report.offline)
-        failed = self.tasks.failed_changes()
-        self.failed_button.set_visible(bool(failed))
-        if failed:
-            box = Gtk.Box(
-                orientation=Gtk.Orientation.VERTICAL,
-                spacing=6,
-                margin_top=8,
-                margin_bottom=8,
-                margin_start=8,
-                margin_end=8,
-            )
-            for entry in failed[-10:]:
-                box.append(Gtk.Label(label=f"{entry.op}: {entry.last_error}", xalign=0, wrap=True, max_width_chars=50))
-            self.failed_button.set_popover(Gtk.Popover(child=box))
+        self._show_refused()
         self.refresh()
+
+    def _show_refused(self) -> None:
+        """The warning button lists the tasks whose changes the server refused, each with Retry and Abandon."""
+        refused = self.tasks.refused()
+        self.failed_button.set_visible(bool(refused))
+        if not refused:
+            self.failed_button.set_popover(None)
+            return
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=8, margin_bottom=8)
+        box.append(Gtk.Label(label=_("Microsoft refused these changes; they are kept here."), xalign=0, wrap=True))
+        for item in refused:
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            title = Gtk.Label(label=item.title or _("Untitled task"), xalign=0, wrap=True, max_width_chars=45)
+            title.add_css_class("heading")
+            error = Gtk.Label(label=item.error, xalign=0, wrap=True, max_width_chars=45, selectable=True)
+            error.add_css_class("dim-label")
+            error.add_css_class("caption")
+            buttons = Gtk.Box(spacing=6, halign=Gtk.Align.END)
+            retry = Gtk.Button(label=_("Retry"))
+            retry.connect("clicked", lambda _b, task_id=item.task_id: self._retry_refused(task_id))
+            abandon = Gtk.Button(label=_("Abandon"))
+            abandon.add_css_class("destructive-action")
+            abandon.connect("clicked", lambda _b, task_id=item.task_id: self._abandon_refused(task_id))
+            buttons.append(retry)
+            buttons.append(abandon)
+            for widget in (title, error, buttons):
+                row.append(widget)
+            box.append(row)
+        scroller = Gtk.ScrolledWindow(child=box, propagate_natural_height=True, max_content_height=420)
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.failed_button.set_popover(Gtk.Popover(child=scroller))
+
+    def _retry_refused(self, task_id: str) -> None:
+        self.failed_button.popdown()
+        self.tasks.retry_refused(task_id)
+        self._on_sync_now()
+
+    def _abandon_refused(self, task_id: str) -> None:
+        self.failed_button.popdown()
+        dialog = Adw.AlertDialog(
+            heading=_("Abandon these changes?"),
+            body=_("The task goes back to the version saved by Microsoft; your changes are lost."),
+        )
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("abandon", _("Abandon"))
+        dialog.set_response_appearance("abandon", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def on_response(_dialog, response: str) -> None:
+            if response == "abandon":
+                self.tasks.abandon_refused(task_id)
+                self._show_refused()
+                self.refresh()
+                self._on_sync_now()
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
 
     # --- refresh --------------------------------------------------------------------------------------
 
@@ -405,6 +453,13 @@ class MainWindow(Adw.ApplicationWindow):
                     else:
                         row.remove_css_class("open-task")
                 row = row.get_next_sibling()
+
+    def _on_tasks_pressed(self, gesture: Gtk.GestureClick, _n: int, x: float, y: float) -> None:
+        if not self.detail_split.get_show_sidebar() or self.detail_split.get_collapsed():
+            return  # collapsed: the overlay already closes on an outside click
+        widget = gesture.get_widget().pick(x, y, Gtk.PickFlags.DEFAULT)
+        if widget is not None and not _is_interactive(widget):
+            self._close_detail()
 
     def _close_detail(self) -> None:
         self.detail.task_id = None
@@ -556,3 +611,15 @@ class MainWindow(Adw.ApplicationWindow):
 
         dialog.connect("response", on_response)
         dialog.present(self)
+
+
+_INTERACTIVE = (Gtk.ListBoxRow, Gtk.Editable, Gtk.Button, Gtk.MenuButton, Gtk.Expander, Gtk.Scrollbar)
+
+
+def _is_interactive(widget: Gtk.Widget) -> bool:
+    """Whether a click on this widget does something of its own (open a task, type, press a button)."""
+    while widget is not None:
+        if isinstance(widget, _INTERACTIVE):
+            return True
+        widget = widget.get_parent()
+    return False

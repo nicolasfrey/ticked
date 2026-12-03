@@ -3,8 +3,12 @@
 """Local-first edits and two-way synchronisation with Microsoft To Do.
 
 Every edit is applied to the local cache at once and queued in the outbox; ``sync()`` pushes the outbox in order,
-then pulls changes list by list with Graph delta queries. While a task still has queued changes, the server copy
-does not overwrite the local one.
+then pulls changes list by list with Graph delta queries. While a task still has queued or refused changes, the
+server copy does not overwrite the local one.
+
+A change the server refuses (after ``MAX_ATTEMPTS``) is kept as "failed", never dropped: the later changes of the
+same task wait behind it, in order, until the user retries or abandons them. 401 (sign-in) and 429/5xx (server
+busy) are not refusals: the whole push waits for the next sync.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from .ports import ProviderError, ProviderOffline, TaskRepository, TodoProvider
 from .store import OutboxEntry, is_local, new_local_id
 
 MAX_ATTEMPTS = 3
-RETRY_LATER = {429, 500, 502, 503, 504}
+RETRY_LATER = {401, 429, 500, 502, 503, 504}
 
 
 def _now_utc() -> datetime:
@@ -82,9 +86,8 @@ class SyncEngine:
         list_id = self._list_of(task_id)
         with self.store.transaction():
             self.store.delete_task(task_id)
-            if is_local(task_id):  # never reached the server: forget every queued change instead
-                self.store.forget_pending(task_id)
-            else:
+            self.store.forget_changes(task_id)  # earlier edits no longer matter, refused ones would block the delete
+            if not is_local(task_id):  # a task that never reached the server has nothing to delete there
                 self.store.enqueue("delete_task", list_id, task_id)
 
     def add_step(self, task_id: str, title: str) -> str:
@@ -168,10 +171,11 @@ class SyncEngine:
         return report
 
     def push(self, report: SyncReport) -> bool:
-        """Send the outbox in order. Returns False when the rest must wait (offline, throttled)."""
+        """Send the outbox in order. Returns False when the rest must wait (offline, signed out, throttled)."""
+        blocked = self.store.failed_task_ids()  # their later changes wait behind the refused one
         for seq in [entry.seq for entry in self.store.pending()]:
             entry = self.store.entry(seq)  # re-read: earlier entries may have renamed ids
-            if entry is None:
+            if entry is None or entry.task_id in blocked:
                 continue
             try:
                 self._apply(entry)
@@ -184,12 +188,30 @@ class SyncEngine:
                     return False
                 give_up = entry.attempts + 1 >= MAX_ATTEMPTS
                 self.store.attempt_failed(entry.seq, str(exc), give_up=give_up)
+                if entry.task_id:
+                    blocked.add(entry.task_id)  # keep this task's changes in order
                 report.failed += 1
                 report.errors.append(f"{entry.op}: {exc}")
                 continue
             self.store.done(entry.seq)
             report.pushed += 1
         return True
+
+    # --- refused changes ------------------------------------------------------------------------------
+
+    def retry_refused(self, task_id: str) -> None:
+        self.store.retry(self._current(task_id))
+
+    def abandon_refused(self, task_id: str) -> None:
+        """Give up the task's unsent changes: it goes back to the server's version (or away, if never created)."""
+        task_id = self._current(task_id)
+        list_id = self.store.task_list_id(task_id)
+        with self.store.transaction():
+            self.store.forget_changes(task_id)
+            if is_local(task_id):
+                self.store.delete_task(task_id)
+            elif list_id is not None:
+                self.store.set_delta_link(list_id, None)  # the next pull brings the server copy back
 
     def _apply(self, entry: OutboxEntry) -> None:
         if entry.op == "create_task":
@@ -261,7 +283,7 @@ class SyncEngine:
             page = self.client.delta_tasks(list_id, None)  # stale delta token: start over
             full = True
             report.full_resyncs += 1
-        protected = self.store.pending_task_ids()
+        protected = self.store.protected_task_ids()
         with self.store.transaction():
             if full:
                 seen = {item["id"] for item in page.changed}

@@ -385,10 +385,19 @@ class Store:
     def entry(self, seq: int) -> OutboxEntry | None:
         return next((item for item in self.pending() if item.seq == seq), None)
 
-    def forget_pending(self, task_id: str) -> None:
-        """Drop every change still queued for a task (it never reached the server)."""
+    def forget_changes(self, task_id: str) -> None:
+        """Drop every change of a task, queued or refused (deleted, or abandoned by the user)."""
         with self.transaction() as db:
-            db.execute("DELETE FROM outbox WHERE task_id = ? AND state = 'pending'", (task_id,))
+            db.execute("DELETE FROM outbox WHERE task_id = ?", (task_id,))
+
+    def retry(self, task_id: str) -> None:
+        """Queue the refused changes of a task again, with a fresh count of attempts."""
+        with self.transaction() as db:
+            db.execute(
+                "UPDATE outbox SET state = 'pending', attempts = 0, last_error = NULL"
+                " WHERE task_id = ? AND state = 'failed'",
+                (task_id,),
+            )
 
     def done(self, seq: int) -> None:
         with self.transaction() as db:
@@ -405,9 +414,17 @@ class Store:
         with self.transaction() as db:
             db.execute("UPDATE outbox SET step_id = ? WHERE step_id = ?", (new_id, old_id))
 
-    def pending_task_ids(self) -> set[str]:
+    def _task_ids(self, states: tuple[str, ...]) -> set[str]:
+        marks = ", ".join("?" * len(states))
         with self._lock:
             rows = self._db.execute(
-                "SELECT DISTINCT task_id FROM outbox WHERE state = 'pending' AND task_id IS NOT NULL"
+                f"SELECT DISTINCT task_id FROM outbox WHERE state IN ({marks}) AND task_id IS NOT NULL", states
             )
             return {row["task_id"] for row in rows}
+
+    def protected_task_ids(self) -> set[str]:
+        """Tasks whose local copy must not be overwritten by the server's: changes queued or refused."""
+        return self._task_ids(("pending", "failed"))
+
+    def failed_task_ids(self) -> set[str]:
+        return self._task_ids(("failed",))

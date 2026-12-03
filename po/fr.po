@@ -542,3 +542,21 @@ msgstr "Se déconnecter de {account} ?"
 
 msgid "{account}: sign in again ({error})"
 msgstr "{account} : reconnectez-vous ({error})"
+
+msgid "Microsoft refused these changes; they are kept here."
+msgstr "Microsoft a refusé ces modifications ; elles sont gardées ici."
+
+msgid "Untitled task"
+msgstr "Tâche sans titre"
+
+msgid "Retry"
+msgstr "Réessayer"
+
+msgid "Abandon"
+msgstr "Abandonner"
+
+msgid "Abandon these changes?"
+msgstr "Abandonner ces modifications ?"
+
+msgid "The task goes back to the version saved by Microsoft; your changes are lost."
+msgstr "La tâche revient à la version enregistrée chez Microsoft ; vos modifications sont perdues."
