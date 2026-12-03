@@ -33,8 +33,9 @@ si l'appli est déclarée « tout compte », mais non testés).
 
 ## Ce que l'API couvre — essai réel du 02/12/2026 (compte perso, 8 listes, 750 tâches)
 
-Appli déclarée « comptes Microsoft personnels uniquement » : l'autorité doit être `.../consumers`
-(`.../common` est refusé, AADSTS9002346). Réglable par `~/.config/ticked/authority` ou `TICKED_AUTHORITY`.
+Appli d'abord déclarée « comptes Microsoft personnels uniquement » (autorité `.../consumers`, `.../common`
+refusé : AADSTS9002346). Depuis le 03/12, déclarée « tous comptes » (`AzureADandPersonalMicrosoftAccount`) pour les
+comptes pro : autorité `.../common`. Réglable par `~/.config/ticked/authority` ou `TICKED_AUTHORITY`.
 
 | Point | Résultat |
 |---|---|
@@ -101,7 +102,7 @@ Faite une fois par le mainteneur (le mainteneur), voir `docs/DECLARATION-APPLI.m
   OverlaySplitView pour le détail, point de rupture à 760sp), `ui/detail.py`, `ui/rows.py`, `ui/sync_controller.py`
   (synchro dans un fil : démarrage, 1,5 s après une modification, toutes les 2 min ; Ctrl+R / F5).
 - Jetons dans le trousseau GNOME (`secretcache.py`, schéma `io.github.nicolasfrey.Ticked.TokenCache`) ; le cache
-  fichier du CLI d'essai est importé une fois. Client ID et autorité `/consumers` désormais inscrits dans le code.
+  fichier du CLI d'essai est importé une fois. Client ID et autorité (`/common` depuis le 03/12) inscrits dans le code.
 - Ajouter depuis « Aujourd'hui » : liste par défaut, échéance aujourd'hui. Répétitions simples éditables ; une
   répétition complexe (créée ailleurs) est affichée « personnalisée » et non modifiable.
 - Retirer échéance, rappel, répétition par `null` : accepté par Graph (vérifié le 02/12), même échéance + répétition

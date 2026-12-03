@@ -18,7 +18,7 @@ from .ports import ProviderOffline
 SCOPES = ["Tasks.ReadWrite", "User.Read"]  # offline_access is added by MSAL
 # Public client registered for personal Microsoft accounts only (02/12/2026): not a secret, meant to ship in the app.
 DEFAULT_CLIENT_ID = "9126e163-9b9e-47fa-9e7d-630104378b44"
-DEFAULT_AUTHORITY = "https://login.microsoftonline.com/consumers"
+DEFAULT_AUTHORITY = "https://login.microsoftonline.com/common"
 
 
 class TokenCacheBackend(Protocol):
@@ -87,8 +87,8 @@ def load_client_id() -> str:
 def load_authority() -> str:
     """Authority from ``TICKED_AUTHORITY`` or ``~/.config/ticked/authority``.
 
-    The shipped app is registered for personal accounts only, which requires ``.../consumers``
-    (``.../common`` is refused with AADSTS9002346).
+    The shipped app is registered for personal and work or school accounts, hence ``.../common``.
+    An app registered for personal accounts only needs ``.../consumers`` (``.../common`` gives AADSTS9002346).
     """
     value = os.environ.get("TICKED_AUTHORITY")
     if not value:
