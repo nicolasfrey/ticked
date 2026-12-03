@@ -11,6 +11,7 @@ from typing import Protocol
 
 import msal
 
+from .paths import default_paths
 from .ports import ProviderOffline
 
 SCOPES = ["Tasks.ReadWrite", "User.Read"]  # offline_access is added by MSAL
@@ -54,36 +55,16 @@ class AuthError(Exception):
     pass
 
 
-OLD_NAME = "coche"  # the app was called Coche until 03/12/2026
-
-
-def _app_dir(base: Path) -> Path:
-    """``base/ticked``, taking over ``base/coche`` once if it is all there is."""
-    new, old = base / "ticked", base / OLD_NAME
-    if not new.exists() and old.is_dir():
-        try:
-            old.rename(new)
-            legacy_db = new / f"{OLD_NAME}.db"
-            if legacy_db.exists():
-                for suffix in ("", "-wal", "-shm"):
-                    extra = new / f"{OLD_NAME}.db{suffix}"
-                    if extra.exists():
-                        extra.rename(new / f"ticked.db{suffix}")
-        except OSError:
-            return old
-    return new
-
-
 def config_dir() -> Path:
-    return _app_dir(Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"))
+    return default_paths().config
 
 
 def data_dir() -> Path:
-    return _app_dir(Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"))
+    return default_paths().data
 
 
 def cache_dir() -> Path:
-    return _app_dir(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"))
+    return default_paths().cache
 
 
 def load_client_id() -> str:

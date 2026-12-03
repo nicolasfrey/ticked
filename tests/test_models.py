@@ -158,15 +158,21 @@ def test_custom_recurrence():
     assert describe_recurrence({"pattern": {"type": "relativeMonthly"}}) is None
 
 
-def test_old_coche_dirs_are_taken_over(tmp_path, monkeypatch):
-    from ticked import auth
+def test_old_coche_dirs_are_taken_over_once(tmp_path, monkeypatch):
+    from ticked.paths import AppPaths
 
     (tmp_path / "share" / "coche").mkdir(parents=True)
     (tmp_path / "share" / "coche" / "coche.db").write_text("db")
     (tmp_path / "share" / "coche" / "token_cache.json").write_text("{}")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
-    data = auth.data_dir()
-    assert data == tmp_path / "share" / "ticked"
-    assert (data / "ticked.db").read_text() == "db" and (data / "token_cache.json").exists()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    paths = AppPaths.from_environment()
+    assert not paths.data.exists()  # building the paths has no side effect
+    paths.migrate_from_old_name()
+    assert paths.database.read_text() == "db" and paths.legacy_token_file.exists()
     assert not (tmp_path / "share" / "coche").exists()
-    assert auth.data_dir() == data  # idempotent
+    paths.migrate_from_old_name()  # idempotent
+    paths.make_private()
+    import os, stat
+    assert stat.S_IMODE(os.stat(paths.data).st_mode) == 0o700

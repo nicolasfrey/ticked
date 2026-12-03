@@ -16,7 +16,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 import threading
 
-from ..auth import cache_dir
+from ..paths import default_paths
 from ..files import attachment_path, write_private
 from ..ports import ProviderError as GraphError
 from ..models import (
@@ -523,7 +523,7 @@ class TaskDetail(Gtk.Box):
         where = self._where()
         if not where:
             return
-        target = attachment_path(cache_dir() / "files", item["id"], item.get("name", ""))
+        target = attachment_path(default_paths().files_cache, item["id"], item.get("name", ""))
 
         def work():
             write_private(target, self.engine.client.download_attachment(*where, item["id"]))

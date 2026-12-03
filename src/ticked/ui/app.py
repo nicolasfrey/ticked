@@ -17,8 +17,9 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import __version__, i18n, settings  # noqa: E402
-from ..auth import Auth, AuthError, cache_dir, data_dir, load_authority, load_client_id  # noqa: E402
+from ..auth import Auth, AuthError, load_authority, load_client_id  # noqa: E402
 from ..graph import GraphClient  # noqa: E402
+from ..paths import default_paths  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..models import local_zone, reminder_payload  # noqa: E402
 from ..secretcache import SecretTokenCache  # noqa: E402
@@ -43,8 +44,8 @@ class TickedApp(Adw.Application):
         self.zone = local_zone()
         self._background = False
         self._held = False
-        self.auth = Auth(load_client_id(), SecretTokenCache(data_dir() / "token_cache.json"), load_authority())
-        self.store = Store(data_dir() / "ticked.db")
+        self.auth = Auth(load_client_id(), SecretTokenCache(default_paths().legacy_token_file), load_authority())
+        self.store = Store(default_paths().database)
         self.client = GraphClient(lambda force: self.auth.token(force))
         self.engine = SyncEngine(self.store, self.client)
         self.sync = SyncController(self.engine, self._sync_started, self._sync_finished, self._signed_out)
@@ -259,7 +260,7 @@ class TickedApp(Adw.Application):
         self.auth.sign_out()
         self.store.reset()
         self.engine.renamed.clear()
-        shutil.rmtree(cache_dir() / "files", ignore_errors=True)
+        shutil.rmtree(default_paths().files_cache, ignore_errors=True)
         self.window.show_sign_in()
 
     def _action_preferences(self, *_args) -> None:
@@ -308,6 +309,9 @@ def _guard_criticals(limit: int = 1000, window_s: float = 60.0) -> None:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
+    paths = default_paths()
+    paths.migrate_from_old_name()
+    paths.make_private()
     i18n.setup()
     _guard_criticals()
     return TickedApp().run(sys.argv)

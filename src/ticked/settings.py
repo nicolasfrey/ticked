@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 from .auth import config_dir
@@ -39,4 +40,6 @@ def load() -> dict[str, Any]:
 def save(values: dict[str, Any]) -> None:
     path = config_dir() / "settings.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(values, indent=2))
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(values, indent=2))
+    os.replace(temporary, path)  # atomic: a crash never leaves half a settings file

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from .auth import Auth, AuthError, NotSignedIn, data_dir, load_authority, load_client_id
 from .graph import GraphClient, GraphError
+from .paths import default_paths
 from .models import local_due_date, new_task_payload
 from .store import Store
 from .sync import SyncEngine
@@ -66,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     p_delta.add_argument("list")
     sub.add_parser("sync")
     args = parser.parse_args(argv)
+    default_paths().migrate_from_old_name()
 
     try:
         auth = Auth(load_client_id(), data_dir() / "token_cache.json", load_authority())
