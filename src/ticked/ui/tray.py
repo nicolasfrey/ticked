@@ -39,9 +39,13 @@ XML = """
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="Menu" type="o" access="read"/>
     <method name="Activate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
-    <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+    <method name="SecondaryActivate">
+      <arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/>
+    </method>
     <method name="ContextMenu"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
-    <method name="Scroll"><arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/></method>
+    <method name="Scroll">
+      <arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/>
+    </method>
     <signal name="NewIcon"/>
     <signal name="NewAttentionIcon"/>
     <signal name="NewStatus"><arg name="status" type="s"/></signal>
@@ -113,9 +117,9 @@ def _pixmaps(name: str) -> list[tuple[int, int, bytes]]:
         stride, width, height = pixbuf.get_rowstride(), pixbuf.get_width(), pixbuf.get_height()
         argb = bytearray()
         for y in range(height):
-            row = data[y * stride:y * stride + width * 4]
+            row = data[y * stride : y * stride + width * 4]
             for x in range(0, width * 4, 4):
-                r, g, b, a = row[x:x + 4]
+                r, g, b, a = row[x : x + 4]
                 argb += bytes((a, r, g, b))
         result.append((width, height, bytes(argb)))
     return result
@@ -159,17 +163,30 @@ class TrayIcon:
             info = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
             self._registration = self._bus.register_object(self.PATH, info, self._on_call, self._on_get, None)
             menu_info = Gio.DBusNodeInfo.new_for_xml(MENU_XML).interfaces[0]
-            self._menu_registration = self._bus.register_object(self.MENU_PATH, menu_info, self._on_menu_call,
-                                                                self._on_menu_get, None)
+            self._menu_registration = self._bus.register_object(
+                self.MENU_PATH, menu_info, self._on_menu_call, self._on_menu_get, None
+            )
             Gio.bus_own_name_on_connection(self._bus, self._name, Gio.BusNameOwnerFlags.NONE, None, None)
             self._watch = Gio.bus_watch_name_on_connection(
-                self._bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self._watcher_appeared, None)
+                self._bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self._watcher_appeared, None
+            )
         except GLib.Error as exc:
             log.warning("no tray icon: %s", exc.message)
 
     def _watcher_appeared(self, connection: Gio.DBusConnection, _name: str, _owner: str) -> None:
-        connection.call(WATCHER, "/StatusNotifierWatcher", WATCHER, "RegisterStatusNotifierItem",
-                        GLib.Variant("(s)", (self._name,)), None, Gio.DBusCallFlags.NONE, -1, None, None, None)
+        connection.call(
+            WATCHER,
+            "/StatusNotifierWatcher",
+            WATCHER,
+            "RegisterStatusNotifierItem",
+            GLib.Variant("(s)", (self._name,)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+            None,
+            None,
+        )
 
     def _on_call(self, _conn, _sender, _path, _iface, method: str, _params, invocation) -> None:
         if method in ("Activate", "SecondaryActivate", "ContextMenu"):
@@ -199,8 +216,12 @@ class TrayIcon:
     def _props(self, index: int, item: MenuItem) -> dict:
         if item.label is None:
             return {"type": GLib.Variant("s", "separator"), "visible": GLib.Variant("b", True)}
-        return {"type": GLib.Variant("s", "standard"), "label": GLib.Variant("s", item.label.replace("_", "__")),
-                "enabled": GLib.Variant("b", item.action is not None), "visible": GLib.Variant("b", True)}
+        return {
+            "type": GLib.Variant("s", "standard"),
+            "label": GLib.Variant("s", item.label.replace("_", "__")),
+            "enabled": GLib.Variant("b", item.action is not None),
+            "visible": GLib.Variant("b", True),
+        }
 
     def _rebuild(self) -> None:
         """Fresh ids each time the content changes: the panel caches items by id, and a reused id kept the
@@ -215,8 +236,9 @@ class TrayIcon:
     def _layout(self) -> GLib.Variant:
         if not self._ids:
             self._rebuild()
-        children = [GLib.Variant("(ia{sv}av)", (item_id, self._props(0, item), []))
-                    for item_id, item in self._ids.items()]
+        children = [
+            GLib.Variant("(ia{sv}av)", (item_id, self._props(0, item), [])) for item_id, item in self._ids.items()
+        ]
         root = (0, {"children-display": GLib.Variant("s", "submenu")}, children)
         return GLib.Variant("(u(ia{sv}av))", (self._revision, root))
 
@@ -249,8 +271,12 @@ class TrayIcon:
             invocation.return_value(None)
 
     def _on_menu_get(self, _conn, _sender, _path, _iface, prop: str):
-        return {"Version": GLib.Variant("u", 3), "TextDirection": GLib.Variant("s", "ltr"),
-                "Status": GLib.Variant("s", "normal"), "IconThemePath": GLib.Variant("as", [ICON_DIR])}.get(prop)
+        return {
+            "Version": GLib.Variant("u", 3),
+            "TextDirection": GLib.Variant("s", "ltr"),
+            "Status": GLib.Variant("s", "normal"),
+            "IconThemePath": GLib.Variant("as", [ICON_DIR]),
+        }.get(prop)
 
     def menu_changed(self) -> None:
         """Publish a new layout only when the content really changed (frequent LayoutUpdated signals made the
@@ -261,8 +287,13 @@ class TrayIcon:
         self._rebuild()
         self._revision += 1
         if self._bus:
-            self._bus.emit_signal(None, self.MENU_PATH, "com.canonical.dbusmenu", "LayoutUpdated",
-                                  GLib.Variant("(ui)", (self._revision, 0)))
+            self._bus.emit_signal(
+                None,
+                self.MENU_PATH,
+                "com.canonical.dbusmenu",
+                "LayoutUpdated",
+                GLib.Variant("(ui)", (self._revision, 0)),
+            )
 
     def _emit(self, signal: str, params: GLib.Variant | None = None) -> None:
         if self._bus:

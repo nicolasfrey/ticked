@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 The Ticked contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -12,7 +12,7 @@ PARIS = ZoneInfo("Europe/Paris")
 
 def test_parse_seven_fraction_digits_in_utc():
     parsed = parse_graph_datetime({"dateTime": "2026-12-02T08:30:00.0000000", "timeZone": "UTC"})
-    assert parsed == datetime(2026, 12, 2, 8, 30, tzinfo=timezone.utc)
+    assert parsed == datetime(2026, 12, 2, 8, 30, tzinfo=UTC)
 
 
 def test_parse_windows_zone_name():
@@ -22,7 +22,7 @@ def test_parse_windows_zone_name():
 
 def test_parse_unknown_zone_falls_back_to_utc():
     parsed = parse_graph_datetime({"dateTime": "2026-12-02T00:00:00", "timeZone": "Nowhere/Land"})
-    assert parsed.tzinfo == timezone.utc
+    assert parsed.tzinfo == UTC
 
 
 def test_parse_missing_value():
@@ -112,12 +112,17 @@ def test_recurrence_custom_and_none():
     assert make_recurrence("none", date(2026, 12, 3)) is None
     assert recurrence_kind(None) == "none"
     assert recurrence_kind({"pattern": {"type": "weekly", "interval": 2, "daysOfWeek": ["monday"]}}) == "custom"
-    assert recurrence_kind({"pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["monday", "friday"]}}) == "custom"
+    assert (
+        recurrence_kind({"pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["monday", "friday"]}}) == "custom"
+    )
     assert recurrence_kind({"pattern": {"type": "relativeMonthly", "interval": 1}}) == "custom"
 
 
 def test_due_payload_is_the_day_at_midnight_utc():
-    assert due_payload(date(2026, 12, 3))["dueDateTime"] == {"dateTime": "2026-12-03T00:00:00.0000000", "timeZone": "UTC"}
+    assert due_payload(date(2026, 12, 3))["dueDateTime"] == {
+        "dateTime": "2026-12-03T00:00:00.0000000",
+        "timeZone": "UTC",
+    }
 
 
 @pytest.mark.parametrize("zone", ["Europe/Paris", "America/New_York", "Asia/Tokyo", "Pacific/Auckland"])
@@ -149,8 +154,12 @@ def test_weekdays_round_trip():
 
 def test_custom_recurrence():
     rec = make_custom_recurrence(2, "week", date(2026, 12, 3), [4, 0])
-    assert rec["pattern"] == {"type": "weekly", "interval": 2, "daysOfWeek": ["monday", "friday"],
-                              "firstDayOfWeek": "monday"}
+    assert rec["pattern"] == {
+        "type": "weekly",
+        "interval": 2,
+        "daysOfWeek": ["monday", "friday"],
+        "firstDayOfWeek": "monday",
+    }
     assert recurrence_kind(rec) == "custom"
     assert describe_recurrence(rec) == (2, "week", [0, 4])
     assert describe_recurrence(make_custom_recurrence(3, "day", date(2026, 12, 3))) == (3, "day", [])
@@ -174,5 +183,7 @@ def test_old_coche_dirs_are_taken_over_once(tmp_path, monkeypatch):
     assert not (tmp_path / "share" / "coche").exists()
     paths.migrate_from_old_name()  # idempotent
     paths.make_private()
-    import os, stat
+    import os
+    import stat
+
     assert stat.S_IMODE(os.stat(paths.data).st_mode) == 0o700

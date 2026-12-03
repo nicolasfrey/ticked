@@ -1,16 +1,15 @@
 # SPDX-FileCopyrightText: 2026 The Ticked contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from fake_server import FakeTodoServer
 
 from ticked.graph import GraphError
 from ticked.models import format_graph_datetime
 from ticked.store import Store, is_local
 from ticked.sync import SyncEngine
-
-from fake_server import FakeTodoServer
 
 PARIS = ZoneInfo("Europe/Paris")
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=PARIS)
@@ -21,7 +20,7 @@ def env():
     server = FakeTodoServer()
     list_id = server.add_list("Tasks")
     store = Store(":memory:")
-    engine = SyncEngine(store, server, now=lambda: NOW.astimezone(timezone.utc))
+    engine = SyncEngine(store, server, now=lambda: NOW.astimezone(UTC))
     return server, store, engine, list_id
 
 
@@ -223,8 +222,9 @@ def test_due_reminders_once_and_renamed_ids(env):
 
 def test_snoozed_reminder_rings_again(env):
     server, store, engine, list_id = env
-    task_id = server.seed_task(list_id, title="ring", isReminderOn=True,
-                               reminderDateTime=format_graph_datetime(NOW - timedelta(minutes=1)))
+    task_id = server.seed_task(
+        list_id, title="ring", isReminderOn=True, reminderDateTime=format_graph_datetime(NOW - timedelta(minutes=1))
+    )
     engine.sync()
     store.mark_notified(store.due_reminders(NOW)[0][1])
     engine.update_task(task_id, {"reminderDateTime": format_graph_datetime(NOW + timedelta(minutes=10))})
@@ -234,10 +234,18 @@ def test_snoozed_reminder_rings_again(env):
 def test_smart_views_and_search(env):
     server, store, engine, list_id = env
     server.seed_task(list_id, title="Acheter du café", importance="high")
-    server.seed_task(list_id, title="Réunion", dueDateTime={"dateTime": "2026-12-10T00:00:00.0000000", "timeZone": "UTC"},
-                     body={"content": "salle Écureuil", "contentType": "text"})
-    server.seed_task(list_id, title="Rappel", isReminderOn=True,
-                     reminderDateTime={"dateTime": "2026-12-05T08:00:00.0000000", "timeZone": "UTC"})
+    server.seed_task(
+        list_id,
+        title="Réunion",
+        dueDateTime={"dateTime": "2026-12-10T00:00:00.0000000", "timeZone": "UTC"},
+        body={"content": "salle Écureuil", "contentType": "text"},
+    )
+    server.seed_task(
+        list_id,
+        title="Rappel",
+        isReminderOn=True,
+        reminderDateTime={"dateTime": "2026-12-05T08:00:00.0000000", "timeZone": "UTC"},
+    )
     server.seed_task(list_id, title="Vieux café", status="completed")
     engine.sync()
     assert [t.title for _, t in store.important()] == ["Acheter du café"]

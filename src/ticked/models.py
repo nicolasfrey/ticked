@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -22,11 +22,11 @@ _WINDOWS_ZONES = {
 
 def _zone(name: str | None) -> ZoneInfo | timezone:
     if not name:
-        return timezone.utc
+        return UTC
     try:
         return ZoneInfo(_WINDOWS_ZONES.get(name, name))
     except (ZoneInfoNotFoundError, ValueError):
-        return timezone.utc
+        return UTC
 
 
 def parse_graph_datetime(value: dict[str, Any] | None) -> datetime | None:
@@ -47,7 +47,7 @@ def format_graph_datetime(moment: datetime) -> dict[str, str]:
     """Serialise an aware datetime as a Graph ``dateTimeTimeZone`` in UTC."""
     if moment.tzinfo is None:
         raise ValueError("naive datetime: attach a time zone before sending it to Graph")
-    utc = moment.astimezone(timezone.utc)
+    utc = moment.astimezone(UTC)
     return {"dateTime": utc.strftime("%Y-%m-%dT%H:%M:%S.0000000"), "timeZone": "UTC"}
 
 
@@ -65,7 +65,7 @@ def local_due_date(due: datetime | None, zone: ZoneInfo) -> date | None:
     date; anything else is converted to the user's zone first (verified on a real account, 02/12/2026)."""
     if due is None:
         return None
-    utc = due.astimezone(timezone.utc)
+    utc = due.astimezone(UTC)
     if (utc.hour, utc.minute, utc.second) == (0, 0, 0):
         return utc.date()
     return due.astimezone(zone).date()
@@ -199,8 +199,20 @@ def local_zone() -> ZoneInfo:
 REPEAT_KINDS = ("none", "daily", "weekdays", "weekly", "monthly", "yearly")
 REPEAT_UNITS = ("day", "week", "month", "year")
 _DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
-                "october", "november", "december")
+_MONTH_NAMES = (
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+)
 
 
 def make_recurrence(kind: str, start: date) -> dict[str, Any] | None:
@@ -264,8 +276,12 @@ def make_custom_recurrence(interval: int, unit: str, start: date, weekdays: list
         pattern: dict[str, Any] = {"type": "daily", "interval": interval}
     elif unit == "week":
         days = sorted(set(weekdays or [start.weekday()]))
-        pattern = {"type": "weekly", "interval": interval, "daysOfWeek": [_DAYS[d] for d in days],
-                   "firstDayOfWeek": "monday"}
+        pattern = {
+            "type": "weekly",
+            "interval": interval,
+            "daysOfWeek": [_DAYS[d] for d in days],
+            "firstDayOfWeek": "monday",
+        }
     elif unit == "month":
         pattern = {"type": "absoluteMonthly", "interval": interval, "dayOfMonth": start.day}
     elif unit == "year":

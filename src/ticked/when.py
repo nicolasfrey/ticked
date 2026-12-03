@@ -16,8 +16,20 @@ MORNING = time(9, 0)
 EVENING = time(18, 0)
 
 _WEEKDAYS = {
-    "lundi": 0, "monday": 0, "mardi": 1, "tuesday": 1, "mercredi": 2, "wednesday": 2, "jeudi": 3, "thursday": 3,
-    "vendredi": 4, "friday": 4, "samedi": 5, "saturday": 5, "dimanche": 6, "sunday": 6,
+    "lundi": 0,
+    "monday": 0,
+    "mardi": 1,
+    "tuesday": 1,
+    "mercredi": 2,
+    "wednesday": 2,
+    "jeudi": 3,
+    "thursday": 3,
+    "vendredi": 4,
+    "friday": 4,
+    "samedi": 5,
+    "saturday": 5,
+    "dimanche": 6,
+    "sunday": 6,
 }
 
 
@@ -65,8 +77,9 @@ def _times(times: dict[str, str] | None) -> dict[str, time]:
     return {key: parse_hhmm(value, DEFAULT_TIMES[key]) for key, value in merged.items() if key in DEFAULT_TIMES}
 
 
-def reminder_presets(now: datetime, times: dict[str, str] | None = None,
-                     custom: list[dict[str, str]] | None = None) -> list[Preset]:
+def reminder_presets(
+    now: datetime, times: dict[str, str] | None = None, custom: list[dict[str, str]] | None = None
+) -> list[Preset]:
     """Reminder choices, in the order shown; a moment already offered by an earlier choice is skipped."""
     t = _times(times)
     today = now.date()
@@ -140,9 +153,18 @@ _PART_OF_DAY = re.compile(
     r"\b(ce soir|tonight|ce matin|a midi|ce midi|midi|at noon|noon|cet apres-midi|cet aprem|aprem|this afternoon)\b",
     re.I,
 )
-_PART_KEYS = {"matin": "morning", "morning": "morning", "midi": "noon", "noon": "noon", "soir": "evening",
-              "evening": "evening", "tonight": "evening", "apres-midi": "afternoon", "aprem": "afternoon",
-              "afternoon": "afternoon"}
+_PART_KEYS = {
+    "matin": "morning",
+    "morning": "morning",
+    "midi": "noon",
+    "noon": "noon",
+    "soir": "evening",
+    "evening": "evening",
+    "tonight": "evening",
+    "apres-midi": "afternoon",
+    "aprem": "afternoon",
+    "afternoon": "afternoon",
+}
 
 
 def _part_key(phrase: str) -> str:
@@ -150,6 +172,8 @@ def _part_key(phrase: str) -> str:
         if word in phrase:
             return key
     return "evening"
+
+
 _DAY_WORD = re.compile(
     r"\b(aujourd'hui|aujourdhui|today|apres-demain|apres demain|demain|tomorrow|ce week-?end|this weekend|"
     r"(?:la )?semaine prochaine|next week|(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|"
@@ -158,9 +182,7 @@ _DAY_WORD = re.compile(
 )
 _DATE = re.compile(r"\b(?:le\s+)?(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?\b", re.I)
 _DAY_OF_MONTH = re.compile(r"\ble\s+(\d{1,2})(?!\s*(?:h|:|/|\.|\d))\b", re.I)
-_TIME = re.compile(
-    r"(?:\b(?:a|à|at)\s+)?\b(\d{1,2})\s*(?:h\s*(\d{2})?|:(\d{2})|\s*(am|pm))(?![\w/])", re.I
-)
+_TIME = re.compile(r"(?:\b(?:a|à|at)\s+)?\b(\d{1,2})\s*(?:h\s*(\d{2})?|:(\d{2})|\s*(am|pm))(?![\w/])", re.I)
 _IMPORTANT = re.compile(r"(?:^|\s)!+(?=\s|$)")
 _LIST = re.compile(r"(?:^|\s)#(\S+)")
 
@@ -180,8 +202,9 @@ def _day_from_word(word: str, today: date) -> date:
     return next_weekday(today, _WEEKDAYS[word.split()[0]])
 
 
-def parse_quick_add(text: str, now: datetime, lists: dict[str, str] | None = None,
-                    times: dict[str, str] | None = None) -> QuickAdd:
+def parse_quick_add(
+    text: str, now: datetime, lists: dict[str, str] | None = None, times: dict[str, str] | None = None
+) -> QuickAdd:
     """Extract due date, reminder, importance and target list from a typed task.
 
     ``lists`` maps list id -> display name; ``#name`` picks a list by (accent-insensitive) prefix.
@@ -214,8 +237,11 @@ def parse_quick_add(text: str, now: datetime, lists: dict[str, str] | None = Non
 
     if match := _RELATIVE.search(folded):
         amount, unit = int(match.group(1)), match.group(2).lower()
-        delta = timedelta(minutes=amount) if unit.startswith("m") else (
-            timedelta(days=amount) if unit[0] in "jd" else timedelta(hours=amount))
+        delta = (
+            timedelta(minutes=amount)
+            if unit.startswith("m")
+            else (timedelta(days=amount) if unit[0] in "jd" else timedelta(hours=amount))
+        )
         result.reminder = (now + delta).replace(second=0, microsecond=0)
         reminder_only = True
         take(match)
@@ -244,8 +270,11 @@ def parse_quick_add(text: str, now: datetime, lists: dict[str, str] | None = Non
         take(match)
     if day is None and (match := _DAY_OF_MONTH.search(folded)):
         d = int(match.group(1))
-        candidate_month = (today.year, today.month) if d >= today.day else (
-            (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1))
+        candidate_month = (
+            (today.year, today.month)
+            if d >= today.day
+            else ((today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1))
+        )
         try:
             day = date(candidate_month[0], candidate_month[1], d)
             take(match)

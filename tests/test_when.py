@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 The Ticked contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-from datetime import date, datetime, time
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -86,8 +86,11 @@ def test_presets_never_repeat_a_moment():
 
 
 def test_presets_use_configured_times_and_custom_ones():
-    presets = reminder_presets(WED, {"morning": "07:30", "evening": "19h00"},
-                               [{"label": "Pause café", "time": "10:30"}, {"label": "Goûter", "time": "16:15"}])
+    presets = reminder_presets(
+        WED,
+        {"morning": "07:30", "evening": "19h00"},
+        [{"label": "Pause café", "time": "10:30"}, {"label": "Goûter", "time": "16:15"}],
+    )
     by_key = {p.key: p for p in presets}
     assert by_key["morning-tomorrow"].moment == at(date(2026, 12, 3), 7, 30)
     assert by_key["evening-today"].moment == at(date(2026, 12, 2), 19)
@@ -98,7 +101,13 @@ def test_presets_use_configured_times_and_custom_ones():
 def test_reminder_presets_late_friday():
     friday_night = datetime(2026, 12, 4, 22, 0, tzinfo=PARIS)
     assert [p.key for p in reminder_presets(friday_night)] == [
-        "in-1h", "morning-tomorrow", "noon-tomorrow", "afternoon-tomorrow", "evening-tomorrow", "next-week"]
+        "in-1h",
+        "morning-tomorrow",
+        "noon-tomorrow",
+        "afternoon-tomorrow",
+        "evening-tomorrow",
+        "next-week",
+    ]
 
 
 def test_evening_passed_becomes_tomorrow_evening():
@@ -108,11 +117,14 @@ def test_evening_passed_becomes_tomorrow_evening():
     assert keys.index("morning-tomorrow") < keys.index("noon-tomorrow") < keys.index("evening-tomorrow")
 
 
-@pytest.mark.parametrize("text, expected", [
-    ("Déjeuner à midi", at(date(2026, 12, 2), 12)),
-    ("Appel cet aprem", at(date(2026, 12, 2), 14)),
-    ("Appel demain midi", at(date(2026, 12, 3), 12)),
-])
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Déjeuner à midi", at(date(2026, 12, 2), 12)),
+        ("Appel cet aprem", at(date(2026, 12, 2), 14)),
+        ("Appel demain midi", at(date(2026, 12, 3), 12)),
+    ],
+)
 def test_parse_parts_of_day(text, expected):
     assert parse_quick_add(text, WED, LISTS).reminder == expected
 

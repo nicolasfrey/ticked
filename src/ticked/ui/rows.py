@@ -6,14 +6,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
-from ..i18n import _
 from zoneinfo import ZoneInfo
 
 from gi.repository import Adw, Gtk
 
+from ..i18n import _
 from ..models import Task, local_due_date
-
-TODAY_ID = "__today__"
 
 
 class SidebarRow(Gtk.ListBoxRow):
@@ -30,21 +28,29 @@ class SidebarRow(Gtk.ListBoxRow):
         counter.add_css_class("dim-label")
         counter.add_css_class("numeric")
         # one column for the count and the ⋮: the count shows, the ⋮ takes its place while the pointer is over the row
-        slot = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, width_request=34, hhomogeneous=True,
-                         valign=Gtk.Align.CENTER)
+        slot = Gtk.Stack(
+            transition_type=Gtk.StackTransitionType.CROSSFADE,
+            width_request=34,
+            hhomogeneous=True,
+            valign=Gtk.Align.CENTER,
+        )
         slot.add_named(counter, "count")
         if menu is not None:  # list actions live on the list itself: ⋮ on hover and right click
-            self.menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
-                                              halign=Gtk.Align.CENTER, tooltip_text=_("List actions"))
+            self.menu_button = Gtk.MenuButton(
+                icon_name="view-more-symbolic", menu_model=menu, halign=Gtk.Align.CENTER, tooltip_text=_("List actions")
+            )
             self.menu_button.add_css_class("flat")
             self.menu_button.add_css_class("circular")
             slot.add_named(self.menu_button, "menu")
             hover = Gtk.EventControllerMotion()
             hover.connect("enter", lambda *_a: slot.set_visible_child_name("menu"))
-            hover.connect("leave", lambda *_a: None if self.menu_button.get_active()
-                          else slot.set_visible_child_name("count"))
-            self.menu_button.connect("notify::active", lambda button, _p: None if button.get_active()
-                                     else slot.set_visible_child_name("count"))
+            hover.connect(
+                "leave", lambda *_a: None if self.menu_button.get_active() else slot.set_visible_child_name("count")
+            )
+            self.menu_button.connect(
+                "notify::active",
+                lambda button, _p: None if button.get_active() else slot.set_visible_child_name("count"),
+            )
             self.add_controller(hover)
             click = Gtk.GestureClick(button=3)
             click.connect("pressed", lambda *_a: self.menu_button.popup())

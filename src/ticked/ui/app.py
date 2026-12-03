@@ -19,12 +19,13 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from .. import __version__, i18n, settings  # noqa: E402
 from ..auth import Auth, AuthError, load_authority, load_client_id  # noqa: E402
 from ..graph import GraphClient  # noqa: E402
-from ..paths import default_paths  # noqa: E402
 from ..i18n import _  # noqa: E402
-from ..models import local_zone, reminder_payload  # noqa: E402
+from ..models import local_zone  # noqa: E402
+from ..paths import default_paths  # noqa: E402
 from ..secretcache import SecretTokenCache  # noqa: E402
 from ..store import Store  # noqa: E402
 from ..sync import SyncEngine  # noqa: E402
+from ..tasks import TODAY, TaskService  # noqa: E402
 from .prefs import PreferencesDialog  # noqa: E402
 from .reminders import ReminderWatcher  # noqa: E402
 from .sync_controller import SyncController  # noqa: E402
@@ -38,8 +39,14 @@ log = logging.getLogger(__name__)
 class TickedApp(Adw.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
-        self.add_main_option("background", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-                             "Start without showing the window (reminders only)", None)
+        self.add_main_option(
+            "background",
+            0,
+            GLib.OptionFlags.NONE,
+            GLib.OptionArg.NONE,
+            "Start without showing the window (reminders only)",
+            None,
+        )
         self.window: MainWindow | None = None
         self.zone = local_zone()
         self._background = False
@@ -48,20 +55,30 @@ class TickedApp(Adw.Application):
         self.store = Store(default_paths().database)
         self.client = GraphClient(lambda force: self.auth.token(force))
         self.engine = SyncEngine(self.store, self.client)
+        self.tasks = TaskService(self.engine, self.store, self.client, default_paths().files_cache, self.zone)
         self.sync = SyncController(self.engine, self._sync_started, self._sync_finished, self._signed_out)
-        self.reminders = ReminderWatcher(self, self.store, self.zone,
-                                         lambda: settings.load().get("notifications", True), self._reminder_state)
+        self.reminders = ReminderWatcher(
+            self, self.store, self.zone, lambda: settings.load().get("notifications", True), self._reminder_state
+        )
         self.tray = TrayIcon(self.show_window, self._tray_menu)
 
-        for name, handler in (("sync", self._action_sync), ("sign-out", self._action_sign_out),
-                              ("about", self._action_about), ("preferences", self._action_preferences),
-                              ("quit", lambda *_a: self.quit()), ("show", lambda *_a: self.show_window())):
+        for name, handler in (
+            ("sync", self._action_sync),
+            ("sign-out", self._action_sign_out),
+            ("about", self._action_about),
+            ("preferences", self._action_preferences),
+            ("quit", lambda *_a: self.quit()),
+            ("show", lambda *_a: self.show_window()),
+        ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", handler)
             self.add_action(action)
-        for name, handler in (("show-task", self._show_task), ("complete-task", self._complete_task),
-                              ("snooze-task", lambda t: self._snooze(t, timedelta(minutes=10))),
-                              ("snooze-hour-task", lambda t: self._snooze(t, timedelta(hours=1)))):
+        for name, handler in (
+            ("show-task", self._show_task),
+            ("complete-task", self._complete_task),
+            ("snooze-task", lambda t: self._snooze(t, timedelta(minutes=10))),
+            ("snooze-hour-task", lambda t: self._snooze(t, timedelta(hours=1))),
+        ):
             action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             action.connect("activate", lambda _a, param, h=handler: h(param.get_string()))
             self.add_action(action)
@@ -80,8 +97,9 @@ class TickedApp(Adw.Application):
         Gtk.Window.set_default_icon_name(APP_ID)
         css = Gtk.CssProvider()
         css.load_from_string(".open-task { background-color: alpha(@accent_bg_color, 0.25); }")
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
         self.hold()  # stay alive for reminders when the window is closed; Quit ends it
         self._held = True
         self.tray.start()
@@ -89,7 +107,7 @@ class TickedApp(Adw.Application):
     def do_activate(self) -> None:
         first = self.window is None
         if first:
-            self.window = MainWindow(self, self.engine, self.sync.request, self.sync.sync_now, self._sign_in)
+            self.window = MainWindow(self, self.tasks, self.sync.request, self.sync.sync_now, self._sign_in)
             self.window.set_hide_on_close(True)
             self.window.connect("notify::is-active", self._window_focus)
             self.window.connect("notify::visible", lambda *_a: self._apply_sync_period())
@@ -174,7 +192,7 @@ class TickedApp(Adw.Application):
 
     def _reminder_state(self, fired: list) -> None:
         """``fired``: reminders that rang and were not seen yet."""
-        today = len(self.store.today(datetime.now(self.zone), self.zone))
+        today = len(self.tasks.view(TODAY, datetime.now(self.zone)))
         if fired:
             body = "\n".join(f"⏰ {task.title}" for task in fired[:5])
             self.tray.update(True, _("Ticked — {count} reminder(s)").format(count=len(fired)), body)
@@ -187,7 +205,7 @@ class TickedApp(Adw.Application):
         prefs = settings.load()
         limit = max(1, int(prefs.get("tray_max_items", 5)))
         items: list[MenuItem] = []
-        ringing = [task for task in (self.store.task(tid) for tid in self.reminders.unseen) if task]
+        ringing = [task for task in (self.tasks.task(tid) for tid in self.reminders.unseen) if task]
         if prefs.get("tray_show_reminders", True) and ringing:
             items.append(MenuItem(_("Reminders")))
             items += [MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)) for task in ringing[:limit]]
@@ -196,16 +214,18 @@ class TickedApp(Adw.Application):
             items.append(MenuItem(None))
         if prefs.get("tray_show_today", True):
             seen = {task.id for task in ringing}
-            today = [task for _l, task in self.store.today(datetime.now(self.zone), self.zone) if task.id not in seen]
+            today = [task for _l, task in self.tasks.view(TODAY, datetime.now(self.zone)) if task.id not in seen]
             if today:
                 items.append(MenuItem(_("Today")))
                 items += [MenuItem(task.title, lambda t=task.id: self._show_task(t)) for task in today[:limit]]
                 if len(today) > limit:
                     items.append(MenuItem(_("{count} more…").format(count=len(today) - limit), self.show_window))
                 items.append(MenuItem(None))
-        items += [MenuItem(_("Open Ticked"), self.show_window),
-                  MenuItem(_("Sync now"), self.sync.sync_now),
-                  MenuItem(_("Quit Ticked"), self.quit)]
+        items += [
+            MenuItem(_("Open Ticked"), self.show_window),
+            MenuItem(_("Sync now"), self.sync.sync_now),
+            MenuItem(_("Quit Ticked"), self.quit),
+        ]
         return items
 
     def _after_edit(self, task_id: str) -> None:
@@ -222,16 +242,16 @@ class TickedApp(Adw.Application):
         self.window.show_task(task_id)
 
     def _complete_task(self, task_id: str) -> None:
-        task_id = self.engine.renamed.get(task_id, task_id)
-        if self.store.task(task_id):
-            self.engine.complete_task(task_id)
+        task_id = self.tasks.current_id(task_id)
+        if self.tasks.task(task_id):
+            self.tasks.set_done(task_id, True)
             self._after_edit(task_id)
 
     def _snooze(self, task_id: str, delay: timedelta) -> None:
-        task_id = self.engine.renamed.get(task_id, task_id)
-        if self.store.task(task_id):
+        task_id = self.tasks.current_id(task_id)
+        if self.tasks.task(task_id):
             moment = (datetime.now(self.zone) + delay).replace(second=0, microsecond=0)
-            self.engine.update_task(task_id, reminder_payload(moment))
+            self.tasks.set_reminder(task_id, moment)
             self._after_edit(task_id)
 
     # --- actions --------------------------------------------------------------------------------------
@@ -240,7 +260,7 @@ class TickedApp(Adw.Application):
         self.sync.sync_now()
 
     def _action_sign_out(self, *_args) -> None:
-        pending = len(self.store.pending())
+        pending = self.tasks.pending_count()
         body = _("Your tasks stay in your Microsoft account; the copy on this computer is erased.")
         if pending:
             body += "\n" + _("{count} change(s) not sent yet will be lost.").format(count=pending)
@@ -258,13 +278,13 @@ class TickedApp(Adw.Application):
         self.sync.stop()
         self.reminders.stop()
         self.auth.sign_out()
-        self.store.reset()
-        self.engine.renamed.clear()
+        self.tasks.forget_everything()
         shutil.rmtree(default_paths().files_cache, ignore_errors=True)
         self.window.show_sign_in()
 
     def _action_preferences(self, *_args) -> None:
         self.show_window()
+
         def changed() -> None:
             self.window.reload_prefs()
             self._apply_sync_period()

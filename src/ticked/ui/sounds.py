@@ -10,8 +10,12 @@ from gi.repository import Gio, GLib, Gtk
 
 from ..i18n import _
 
-THEME_DIRS = ("/usr/share/sounds/Yaru/stereo", "/usr/share/sounds/freedesktop/stereo",
-              "/run/host/usr/share/sounds/Yaru/stereo", "/run/host/usr/share/sounds/freedesktop/stereo")
+THEME_DIRS = (
+    "/usr/share/sounds/Yaru/stereo",
+    "/usr/share/sounds/freedesktop/stereo",
+    "/run/host/usr/share/sounds/Yaru/stereo",
+    "/run/host/usr/share/sounds/freedesktop/stereo",
+)
 DEFAULT_SOUND = "message-new-instant"
 CUSTOM = "custom"
 

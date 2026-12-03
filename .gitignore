@@ -7,3 +7,4 @@ dist/
 # local tokens and config must never be committed
 token_cache.json
 client_id
+.ruff_cache/

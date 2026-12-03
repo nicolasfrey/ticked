@@ -8,10 +8,9 @@ from __future__ import annotations
 import itertools
 from typing import Any
 
-
 from ticked.graph import GraphError
-from ticked.ports import DeltaPage, ProviderOffline
 from ticked.models import TodoList
+from ticked.ports import DeltaPage, ProviderOffline
 
 
 class FakeTodoServer:

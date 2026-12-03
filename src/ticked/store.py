@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -259,11 +259,13 @@ class Store:
 
     def planned(self, zone: ZoneInfo) -> list[tuple[str, Task]]:
         """Open tasks with a due date or a reminder, soonest first."""
+
         def when(task: Task) -> str:
             due = local_due_date(task.due, zone)
             reminder = task.reminder.astimezone(zone) if task.reminder_on and task.reminder else None
-            moments = [m for m in (due.isoformat() if due else None,
-                                   reminder.date().isoformat() if reminder else None) if m]
+            moments = [
+                m for m in (due.isoformat() if due else None, reminder.date().isoformat() if reminder else None) if m
+            ]
             return min(moments) if moments else ""
 
         tasks = [item for item in self._open_tasks() if when(item[1])]
@@ -297,8 +299,8 @@ class Store:
 
     def due_reminders(self, now: datetime, window_hours: int = 12) -> list[tuple[str, Task]]:
         """Reminders that have fired (within the last ``window_hours``) and were not notified yet."""
-        since = (now - timedelta(hours=window_hours)).astimezone(timezone.utc).isoformat()
-        until = now.astimezone(timezone.utc).isoformat()
+        since = (now - timedelta(hours=window_hours)).astimezone(UTC).isoformat()
+        until = now.astimezone(UTC).isoformat()
         with self._lock:
             rows = self._db.execute(
                 """SELECT t.list_id, t.data FROM tasks t
@@ -308,16 +310,17 @@ class Store:
         fired = []
         for row in rows:
             task = Task.from_graph(json.loads(row["data"]))
-            stamp = task.reminder.astimezone(timezone.utc).isoformat() if task.reminder else ""
+            stamp = task.reminder.astimezone(UTC).isoformat() if task.reminder else ""
             if since <= stamp <= until:
                 fired.append((row["list_id"], task))
         return fired
 
     def mark_notified(self, task: Task) -> None:
         with self.transaction() as db:
-            db.execute("INSERT OR IGNORE INTO notified(task_id, reminder) VALUES(?, ?)",
-                       (task.id, _iso({"dateTime": task.reminder.astimezone(timezone.utc).isoformat()[:19],
-                                       "timeZone": "UTC"})))
+            db.execute(
+                "INSERT OR IGNORE INTO notified(task_id, reminder) VALUES(?, ?)",
+                (task.id, _iso({"dateTime": task.reminder.astimezone(UTC).isoformat()[:19], "timeZone": "UTC"})),
+            )
 
     def fired_today(self, now: datetime, zone: ZoneInfo) -> list[Task]:
         """Not completed, reminder already past today: what the tray icon flags."""
@@ -346,7 +349,13 @@ class Store:
         with self.transaction() as db:
             cursor = db.execute(
                 "INSERT INTO outbox(op, list_id, task_id, step_id, payload) VALUES(?, ?, ?, ?, ?)",
-                (op, list_id, task_id, step_id, json.dumps(payload, ensure_ascii=False) if payload is not None else None),
+                (
+                    op,
+                    list_id,
+                    task_id,
+                    step_id,
+                    json.dumps(payload, ensure_ascii=False) if payload is not None else None,
+                ),
             )
             return int(cursor.lastrowid)
 
@@ -398,5 +407,7 @@ class Store:
 
     def pending_task_ids(self) -> set[str]:
         with self._lock:
-            rows = self._db.execute("SELECT DISTINCT task_id FROM outbox WHERE state = 'pending' AND task_id IS NOT NULL")
+            rows = self._db.execute(
+                "SELECT DISTINCT task_id FROM outbox WHERE state = 'pending' AND task_id IS NOT NULL"
+            )
             return {row["task_id"] for row in rows}

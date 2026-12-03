@@ -8,19 +8,25 @@ from collections.abc import Callable
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gio, GLib
 
 from .. import settings
-from . import sounds
 from ..i18n import _
 from ..store import Store
+from . import sounds
 
 CHECK_SECONDS = 20
 
 
 class ReminderWatcher:
-    def __init__(self, app: Gio.Application, store: Store, zone: ZoneInfo, enabled: Callable[[], bool],
-                 on_state: Callable[[list], None]) -> None:
+    def __init__(
+        self,
+        app: Gio.Application,
+        store: Store,
+        zone: ZoneInfo,
+        enabled: Callable[[], bool],
+        on_state: Callable[[list], None],
+    ) -> None:
         self.app = app
         self.store = store
         self.zone = zone
@@ -67,8 +73,9 @@ class ReminderWatcher:
         notification.set_body(f"⏰ {when} · {list_name}")
         prefs = settings.load()
         # URGENT: GNOME keeps the banner on screen until it is clicked (HIGH vanished after a few seconds, 02/12/2026)
-        notification.set_priority(Gio.NotificationPriority.URGENT if prefs.get("sticky_reminders", False)
-                                  else Gio.NotificationPriority.HIGH)
+        notification.set_priority(
+            Gio.NotificationPriority.URGENT if prefs.get("sticky_reminders", False) else Gio.NotificationPriority.HIGH
+        )
         if prefs.get("reminder_sound", True):
             self._ring()
         target = GLib.Variant.new_string(task.id)

@@ -27,22 +27,24 @@ def launch_command(*extra: str) -> str:
 
 
 def desktop_entry(*extra: str) -> str:
-    return "\n".join([
-        "[Desktop Entry]",
-        "Type=Application",
-        "Name=Ticked",
-        "Comment=Microsoft To Do for Linux",
-        "Comment[fr]=Microsoft To Do pour Linux",
-        f"Exec={launch_command(*extra)}",
-        f"Icon={APP_ID}",
-        "Terminal=false",
-        "Categories=Office;ProjectManagement;GTK;",
-        "Keywords=todo;tasks;reminder;microsoft;tâches;rappel;",
-        "StartupNotify=true",
-        "DBusActivatable=false",
-        "X-GNOME-UsesNotifications=true",
-        "",
-    ])
+    return "\n".join(
+        [
+            "[Desktop Entry]",
+            "Type=Application",
+            "Name=Ticked",
+            "Comment=Microsoft To Do for Linux",
+            "Comment[fr]=Microsoft To Do pour Linux",
+            f"Exec={launch_command(*extra)}",
+            f"Icon={APP_ID}",
+            "Terminal=false",
+            "Categories=Office;ProjectManagement;GTK;",
+            "Keywords=todo;tasks;reminder;microsoft;tâches;rappel;",
+            "StartupNotify=true",
+            "DBusActivatable=false",
+            "X-GNOME-UsesNotifications=true",
+            "",
+        ]
+    )
 
 
 def autostart_enabled() -> bool:
@@ -69,47 +71,60 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.add(page)
 
         general = Adw.PreferencesGroup()
-        autostart = Adw.SwitchRow(title=_("Start at login"),
-                                  subtitle=_("Runs in the background so reminders arrive with the window closed"),
-                                  active=autostart_enabled())
+        autostart = Adw.SwitchRow(
+            title=_("Start at login"),
+            subtitle=_("Runs in the background so reminders arrive with the window closed"),
+            active=autostart_enabled(),
+        )
         autostart.connect("notify::active", lambda row, _p: set_autostart(row.get_active()))
         general.add(autostart)
         notify = Adw.SwitchRow(title=_("Reminder notifications"), active=prefs.get("notifications", True))
         notify.connect("notify::active", lambda row, _p: self._set("notifications", row.get_active()))
         general.add(notify)
-        sticky = Adw.SwitchRow(title=_("Keep reminders on screen"),
-                               subtitle=_("Until you click them, instead of vanishing after a few seconds"),
-                               active=prefs.get("sticky_reminders", False))
+        sticky = Adw.SwitchRow(
+            title=_("Keep reminders on screen"),
+            subtitle=_("Until you click them, instead of vanishing after a few seconds"),
+            active=prefs.get("sticky_reminders", False),
+        )
         sticky.connect("notify::active", lambda row, _p: self._set("sticky_reminders", row.get_active()))
         general.add(sticky)
         sound = Adw.SwitchRow(title=_("Play a sound"), active=prefs.get("reminder_sound", True))
         sound.connect("notify::active", lambda row, _p: self._set("reminder_sound", row.get_active()))
         general.add(sound)
         self._sound_ids = [key for key, _label in sounds.sound_choices()]
-        self._sound_row = Adw.ComboRow(title=_("Sound"),
-                                       model=Gtk.StringList.new([label for _k, label in sounds.sound_choices()]))
+        self._sound_row = Adw.ComboRow(
+            title=_("Sound"), model=Gtk.StringList.new([label for _k, label in sounds.sound_choices()])
+        )
         current = prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND)
         self._sound_row.set_selected(self._sound_ids.index(current) if current in self._sound_ids else 0)
         self._show_custom_file()
-        listen = Gtk.Button(icon_name="media-playback-start-symbolic", valign=Gtk.Align.CENTER,
-                            tooltip_text=_("Listen"))
+        listen = Gtk.Button(
+            icon_name="media-playback-start-symbolic", valign=Gtk.Align.CENTER, tooltip_text=_("Listen")
+        )
         listen.add_css_class("flat")
-        listen.connect("clicked", lambda _b: sounds.play(self.prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND),
-                                                         self.prefs.get("reminder_sound_file", "")))
+        listen.connect(
+            "clicked",
+            lambda _b: sounds.play(
+                self.prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND), self.prefs.get("reminder_sound_file", "")
+            ),
+        )
         self._sound_row.add_suffix(listen)
         self._sound_row.connect("notify::selected", self._sound_chosen)
         sound.bind_property("active", self._sound_row, "sensitive", GObject.BindingFlags.SYNC_CREATE)
         general.add(self._sound_row)
-        flagged = Adw.SwitchRow(title=_("Show flagged emails list"),
-                                subtitle=_("Outlook's special list of flagged emails"),
-                                active=prefs.get("show_flagged_emails", False))
+        flagged = Adw.SwitchRow(
+            title=_("Show flagged emails list"),
+            subtitle=_("Outlook's special list of flagged emails"),
+            active=prefs.get("show_flagged_emails", False),
+        )
         flagged.connect("notify::active", lambda row, _p: self._set("show_flagged_emails", row.get_active()))
         general.add(flagged)
         page.add(general)
 
-        sync = Adw.PreferencesGroup(title=_("Synchronisation"),
-                                    description=_("Also right after each change in Ticked, and each time you come "
-                                                  "back to its window"))
+        sync = Adw.PreferencesGroup(
+            title=_("Synchronisation"),
+            description=_("Also right after each change in Ticked, and each time you come back to its window"),
+        )
         open_row = Adw.SpinRow.new_with_range(10, 600, 10)
         open_row.set_title(_("Window open: every (seconds)"))
         open_row.set_value(prefs.get("sync_open_seconds", 30))
@@ -122,14 +137,16 @@ class PreferencesDialog(Adw.PreferencesDialog):
         sync.add(closed_row)
         page.add(sync)
 
-        tray = Adw.PreferencesGroup(title=_("Icon next to the clock"),
-                                    description=_("Its menu (right click) lists reminders that rang, then today's tasks"))
-        show_rem = Adw.SwitchRow(title=_("Show reminders that rang in the menu"),
-                                 active=prefs.get("tray_show_reminders", True))
+        tray = Adw.PreferencesGroup(
+            title=_("Icon next to the clock"),
+            description=_("Its menu (right click) lists reminders that rang, then today's tasks"),
+        )
+        show_rem = Adw.SwitchRow(
+            title=_("Show reminders that rang in the menu"), active=prefs.get("tray_show_reminders", True)
+        )
         show_rem.connect("notify::active", lambda row, _p: self._set("tray_show_reminders", row.get_active()))
         tray.add(show_rem)
-        show_today = Adw.SwitchRow(title=_("Show today's tasks in the menu"),
-                                   active=prefs.get("tray_show_today", True))
+        show_today = Adw.SwitchRow(title=_("Show today's tasks in the menu"), active=prefs.get("tray_show_today", True))
         show_today.connect("notify::active", lambda row, _p: self._set("tray_show_today", row.get_active()))
         tray.add(show_today)
         max_items = Adw.SpinRow.new_with_range(1, 20, 1)
@@ -140,16 +157,18 @@ class PreferencesDialog(Adw.PreferencesDialog):
         tray.add(max_items)
         page.add(tray)
 
-        times = Adw.PreferencesGroup(title=_("Times of day"),
-                                     description=_("Used by the shortcuts and by “tonight”, “tomorrow morning”…"))
+        times = Adw.PreferencesGroup(
+            title=_("Times of day"), description=_("Used by the shortcuts and by “tonight”, “tomorrow morning”…")
+        )
         for key, label in TIME_LABELS.items():
             row = Adw.EntryRow(title=_(label), text=prefs["times"].get(key, DEFAULT_TIMES[key]), show_apply_button=True)
             row.connect("apply", self._apply_time, key)
             times.add(row)
         page.add(times)
 
-        self.custom_group = Adw.PreferencesGroup(title=_("My shortcuts"),
-                                                 description=_("Extra reminder choices, e.g. “Coffee break” at 10:30"))
+        self.custom_group = Adw.PreferencesGroup(
+            title=_("My shortcuts"), description=_("Extra reminder choices, e.g. “Coffee break” at 10:30")
+        )
         page.add(self.custom_group)
         self._custom_rows: list[Gtk.Widget] = []
         self._name = Adw.EntryRow(title=_("Name"))
@@ -233,7 +252,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
         if not raw:
             return
         at = parse_hhmm(raw, "")
-        self.prefs.setdefault("custom_presets", []).append({"label": name or raw, "time": f"{at.hour:02d}:{at.minute:02d}"})
+        self.prefs.setdefault("custom_presets", []).append(
+            {"label": name or raw, "time": f"{at.hour:02d}:{at.minute:02d}"}
+        )
         self._set("custom_presets", self.prefs["custom_presets"])
         self._name.set_text("")
         self._time.set_text("")

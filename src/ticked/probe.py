@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Feasibility probe: exercise the Graph To Do API from the command line.
 
-    ticked-probe login | logout | whoami
-    ticked-probe lists
-    ticked-probe tasks LIST [--done]
-    ticked-probe add LIST TITLE [--due YYYY-MM-DD] [--remind "YYYY-MM-DD HH:MM"] [--step TEXT ...]
-    ticked-probe raw LIST            # full JSON, to look for fields the docs do not list (My Day…)
-    ticked-probe delta LIST          # first round, then a second one with the delta link
-    ticked-probe sync                # two-way sync into the local cache, then show the Today view
+ticked-probe login | logout | whoami
+ticked-probe lists
+ticked-probe tasks LIST [--done]
+ticked-probe add LIST TITLE [--due YYYY-MM-DD] [--remind "YYYY-MM-DD HH:MM"] [--step TEXT ...]
+ticked-probe raw LIST            # full JSON, to look for fields the docs do not list (My Day…)
+ticked-probe delta LIST          # first round, then a second one with the delta link
+ticked-probe sync                # two-way sync into the local cache, then show the Today view
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from zoneinfo import ZoneInfo
 
 from .auth import Auth, AuthError, NotSignedIn, data_dir, load_authority, load_client_id
 from .graph import GraphClient, GraphError
-from .paths import default_paths
 from .models import local_due_date, new_task_payload
+from .paths import default_paths
 from .store import Store
 from .sync import SyncEngine
 

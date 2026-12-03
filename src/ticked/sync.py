@@ -11,12 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-
-from .ports import ProviderError, ProviderOffline, TaskRepository, TodoProvider
 from .models import TodoList
+from .ports import ProviderError, ProviderOffline, TaskRepository, TodoProvider
 from .store import OutboxEntry, is_local, new_local_id
 
 MAX_ATTEMPTS = 3
@@ -24,7 +23,7 @@ RETRY_LATER = {429, 500, 502, 503, 504}
 
 
 def _now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass
@@ -81,7 +80,7 @@ class SyncEngine:
     def delete_task(self, task_id: str) -> None:
         task_id = self._current(task_id)
         list_id = self._list_of(task_id)
-        with self.store.transaction() as db:
+        with self.store.transaction():
             self.store.delete_task(task_id)
             if is_local(task_id):  # never reached the server: forget every queued change instead
                 self.store.forget_pending(task_id)
@@ -221,14 +220,13 @@ class SyncEngine:
         local_steps = local.get("checklistItems", [])
         server_steps = server.get("checklistItems", [])
         with self.store.transaction():
-            for old, new in zip(local_steps, server_steps):
+            for old, new in zip(local_steps, server_steps, strict=False):  # the server may drop empty steps
                 self.store.rename_step(old["id"], new["id"])
                 self.renamed[old["id"]] = new["id"]
                 old["id"] = new["id"]
-            if self._last_pending_for(entry.task_id, entry.seq):
-                kept = server
-            else:  # later local edits are still queued: keep the local view, with the server ids
-                kept = {**local, "id": server["id"]}
+            # later local edits still queued: keep the local view (with the server ids), else the server's
+            later_edits = not self._last_pending_for(entry.task_id, entry.seq)
+            kept = {**local, "id": server["id"]} if later_edits else server
             self.store.rename_task(entry.task_id, kept, entry.list_id)
             self.renamed[entry.task_id] = server["id"]  # inside the lock: the UI never sees a half-renamed task
 

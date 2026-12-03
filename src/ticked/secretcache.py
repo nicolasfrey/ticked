@@ -44,8 +44,9 @@ class LibsecretBackend:
             return None
 
     def store(self, data: str) -> None:
-        self._secret.password_store_sync(self._schema, self._attrs, self._secret.COLLECTION_DEFAULT,
-                                         "Ticked — Microsoft sign-in", data, None)
+        self._secret.password_store_sync(
+            self._schema, self._attrs, self._secret.COLLECTION_DEFAULT, "Ticked — Microsoft sign-in", data, None
+        )
 
     def clear(self) -> None:
         try:

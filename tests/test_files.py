@@ -8,8 +8,9 @@ import pytest
 from ticked.files import attachment_path, write_private
 
 
-@pytest.mark.parametrize("name", ["../../../.config/autostart/x.desktop", "/etc/passwd", "..", ".", "",
-                                  "..\\..\\evil.desktop", "a/b/c.txt"])
+@pytest.mark.parametrize(
+    "name", ["../../../.config/autostart/x.desktop", "/etc/passwd", "..", ".", "", "..\\..\\evil.desktop", "a/b/c.txt"]
+)
 def test_server_names_cannot_escape_the_cache(tmp_path, name):
     target = attachment_path(tmp_path, "AAMk-id", name)
     assert target.parent.parent == tmp_path
