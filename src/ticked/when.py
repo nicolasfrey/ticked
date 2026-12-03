@@ -52,6 +52,26 @@ def this_weekend(today: date) -> date:
     return next_weekday(today, 5)
 
 
+def end_of_week(today: date) -> date:
+    """Friday of this week (today on a Friday); on a Saturday or Sunday, Friday of the coming week."""
+    return today + timedelta(days=(4 - today.weekday()) % 7)
+
+
+def end_of_weekend(today: date) -> date:
+    """The coming Sunday (today on a Sunday)."""
+    return today + timedelta(days=6 - today.weekday())
+
+
+def end_of_next_week(today: date) -> date:
+    """Friday of the week after this one (a week is Monday to Sunday)."""
+    return next_monday(today) + timedelta(days=4)
+
+
+def end_of_month(today: date) -> date:
+    first_of_next = date(today.year + today.month // 12, today.month % 12 + 1, 1)
+    return first_of_next - timedelta(days=1)
+
+
 # --- presets ------------------------------------------------------------------------------------------
 
 DEFAULT_TIMES = {"morning": "09:00", "noon": "12:00", "afternoon": "14:00", "evening": "18:00"}
@@ -127,12 +147,22 @@ def reminder_presets(
 
 
 def due_presets(today: date) -> list[tuple[str, date]]:
-    return [
-        ("today", today),
+    """Due dates are days without a time, as in Microsoft To Do: "end of…" choices, by date, one per day."""
+    candidates = [
+        ("end-of-day", today),
         ("tomorrow", today + timedelta(days=1)),
-        ("weekend", this_weekend(today)),
-        ("next-week", next_monday(today)),
+        ("end-of-week", end_of_week(today)),
+        ("end-of-weekend", end_of_weekend(today)),
+        ("end-of-next-week", end_of_next_week(today)),
+        ("end-of-month", end_of_month(today)),
     ]
+    seen: set[date] = set()
+    presets = []
+    for key, day in candidates:  # on a Friday, "end of the week" is "end of the day": keep the first
+        if day not in seen:
+            seen.add(day)
+            presets.append((key, day))
+    return sorted(presets, key=lambda item: item[1])
 
 
 # --- quick add ----------------------------------------------------------------------------------------
@@ -175,7 +205,10 @@ def _part_key(phrase: str) -> str:
 
 
 _DAY_WORD = re.compile(
-    r"\b(aujourd'hui|aujourdhui|today|apres-demain|apres demain|demain|tomorrow|ce week-?end|this weekend|"
+    r"\b(fin de (?:la )?journee|end of (?:the )?day|fin de (?:la )?semaine prochaine|end of next week|"
+    r"fin de (?:la )?semaine|end of (?:the )?week|fin du week-?end|end of (?:the )?weekend|"
+    r"fin du mois|end of (?:the )?month|"
+    r"aujourd'hui|aujourdhui|today|apres-demain|apres demain|demain|tomorrow|ce week-?end|this weekend|"
     r"(?:la )?semaine prochaine|next week|(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|"
     r"wednesday|thursday|friday|saturday|sunday)(?: prochain)?)\b",
     re.I,
@@ -189,6 +222,16 @@ _LIST = re.compile(r"(?:^|\s)#(\S+)")
 
 def _day_from_word(word: str, today: date) -> date:
     word = _fold(word).replace("  ", " ")
+    if word.startswith(("fin ", "end of")):
+        if "prochaine" in word or "next" in word:
+            return end_of_next_week(today)
+        if "weekend" in word.replace("-", ""):
+            return end_of_weekend(today)
+        if "semaine" in word or "week" in word:
+            return end_of_week(today)
+        if "mois" in word or "month" in word:
+            return end_of_month(today)
+        return today  # end of the day: due dates have no time
     if word in ("aujourd'hui", "aujourdhui", "today"):
         return today
     if word in ("apres-demain", "apres demain"):

@@ -560,3 +560,18 @@ msgstr "Abandonner ces modifications ?"
 
 msgid "The task goes back to the version saved by Microsoft; your changes are lost."
 msgstr "La tâche revient à la version enregistrée chez Microsoft ; vos modifications sont perdues."
+
+msgid "End of the day"
+msgstr "Fin de journée"
+
+msgid "End of the week"
+msgstr "Fin de semaine"
+
+msgid "End of the weekend"
+msgstr "Fin du week-end"
+
+msgid "End of next week"
+msgstr "Fin de la semaine prochaine"
+
+msgid "End of the month"
+msgstr "Fin du mois"

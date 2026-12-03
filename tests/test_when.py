@@ -142,7 +142,15 @@ def test_parse_uses_configured_times():
 
 
 def test_due_presets_and_weekend():
-    assert dict(due_presets(date(2026, 12, 2)))["next-week"] == date(2026, 12, 7)
+    wednesday = dict(due_presets(date(2026, 12, 2)))
+    assert wednesday == {
+        "end-of-day": date(2026, 12, 2),
+        "tomorrow": date(2026, 12, 3),
+        "end-of-week": date(2026, 12, 4),
+        "end-of-weekend": date(2026, 12, 6),
+        "end-of-next-week": date(2026, 12, 11),
+        "end-of-month": date(2026, 12, 31),
+    }
     assert this_weekend(date(2026, 12, 5)) == date(2026, 12, 12)
 
 
@@ -187,3 +195,31 @@ def test_complete_tag_and_parse_back():
     assert completed == "Acheter du pain #Listedecourses demain" and completed[cursor:] == "demain"
     now = datetime(2026, 12, 3, 16, 30, tzinfo=ZoneInfo("Europe/Paris"))
     assert parse_quick_add(completed, now, TAG_LISTS).list_id == "L2"
+
+
+def test_due_presets_one_per_day_in_date_order():
+    friday = due_presets(date(2026, 12, 4))
+    assert [key for key, _day in friday][:3] == ["end-of-day", "tomorrow", "end-of-weekend"]  # Friday = end of week
+    saturday = dict(due_presets(date(2026, 12, 5)))
+    assert saturday["end-of-week"] == date(2026, 12, 11) and "end-of-next-week" not in saturday
+    days = [day for _key, day in due_presets(date(2026, 12, 30))]
+    assert days == sorted(days) and len(days) == len(set(days))
+    assert dict(due_presets(date(2026, 2, 10)))["end-of-month"] == date(2026, 2, 28)
+
+
+@pytest.mark.parametrize(
+    ("text", "due"),
+    [
+        ("Rapport fin de semaine", date(2026, 12, 4)),
+        ("Rapport fin du week-end", date(2026, 12, 6)),
+        ("Rapport fin de la semaine prochaine", date(2026, 12, 11)),
+        ("Rapport fin du mois", date(2026, 12, 31)),
+        ("Rapport fin de journée", date(2026, 12, 2)),
+        ("Report end of the week", date(2026, 12, 4)),
+        ("Report end of next week", date(2026, 12, 11)),
+        ("Report end of the weekend", date(2026, 12, 6)),
+    ],
+)
+def test_parse_end_of(text, due):
+    parsed = parse_quick_add(text, WED, LISTS)
+    assert parsed.due == due and parsed.title in ("Rapport", "Report") and parsed.reminder is None

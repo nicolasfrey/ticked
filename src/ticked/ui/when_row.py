@@ -31,6 +31,11 @@ def preset_labels() -> dict[str, str]:
         "weekend": _("This weekend"),
         "next-week": _("Next week"),
         "today": _("Today"),
+        "end-of-day": _("End of the day"),
+        "end-of-week": _("End of the week"),
+        "end-of-weekend": _("End of the weekend"),
+        "end-of-next-week": _("End of next week"),
+        "end-of-month": _("End of the month"),
     }
 
 
