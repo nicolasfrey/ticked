@@ -90,6 +90,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.offline_icon = Gtk.Image(
             icon_name="network-offline-symbolic", visible=False, tooltip_text=_("Offline: changes will be sent later")
         )
+        self.problem_icon = Gtk.Image(icon_name="dialog-error-symbolic", visible=False)
+        self.problem_icon.add_css_class("error")
         self.failed_button = Gtk.MenuButton(
             icon_name="dialog-warning-symbolic", visible=False, tooltip_text=_("Some changes were refused")
         )
@@ -103,7 +105,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.sync_state.add_named(refresh, "idle")
         spinner = Adw.Spinner(width_request=16, height_request=16, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.sync_state.add_named(spinner, "syncing")  # an icon's size, not the button's
-        for widget in (self.sync_state, self.offline_icon, self.failed_button):
+        for widget in (self.sync_state, self.offline_icon, self.problem_icon, self.failed_button):
             content_header.pack_end(widget)
 
         self.new_task = Gtk.Entry(
@@ -230,10 +232,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.show_main()
 
     def toast(self, text: str) -> None:
-        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=4, use_markup=False))
 
     def toast_undo(self, text: str, undo: Callable[[], None], commit: Callable[[], None]) -> None:
-        toast = Adw.Toast(title=text, button_label=_("Undo"), timeout=5)
+        toast = Adw.Toast(title=text, button_label=_("Undo"), timeout=5, use_markup=False)
         state = {"undone": False}
 
         def on_undo(_toast: Adw.Toast) -> None:
@@ -254,6 +256,10 @@ class MainWindow(Adw.ApplicationWindow):
     def sync_finished(self, report: SyncReport) -> None:
         self.sync_state.set_visible_child_name("idle")
         self.offline_icon.set_visible(report.offline)
+        # a sync that could not finish says so (until a later one goes through)
+        self.problem_icon.set_visible(bool(report.problem) and not report.offline)
+        if report.problem:
+            self.problem_icon.set_tooltip_text(_("Sync problem: {error}").format(error=report.problem))
         self._show_refused()
         self.refresh()
 
@@ -495,6 +501,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._close_detail()
 
     def _close_detail(self) -> None:
+        self.detail.save_pending()  # a note being typed is saved before the pane lets go of its task
         self.detail.task_id = None
         self.detail_split.set_show_sidebar(False)
         self._mark_open_task()
@@ -577,7 +584,6 @@ class MainWindow(Adw.ApplicationWindow):
 
     def reload_prefs(self) -> None:
         self.prefs = settings.load()
-        self.lookup_action("show-flagged").set_state(GLib.Variant.new_boolean(self.prefs["show_flagged_emails"]))
         self.refresh()
 
     # --- lists ----------------------------------------------------------------------------------------

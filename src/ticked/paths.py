@@ -77,8 +77,8 @@ class AppPaths:
                     legacy_db.rename(new / f"ticked.db{suffix}")
 
     def make_private(self) -> None:
-        """Data and cache hold tasks and tokens: owner only, whatever the umask or an older install left."""
-        for directory in (self.data, self.cache):
+        """Config, data and cache hold e-mail addresses, tasks and files: owner only, whatever the umask left."""
+        for directory in (self.config, self.data, self.cache):
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             os.chmod(directory, 0o700)
 

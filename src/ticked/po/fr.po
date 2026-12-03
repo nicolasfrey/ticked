@@ -593,3 +593,6 @@ msgstr "Clair"
 
 msgid "Dark"
 msgstr "Sombre"
+
+msgid "Sync problem: {error}"
+msgstr "Problème de synchronisation : {error}"

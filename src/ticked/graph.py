@@ -14,6 +14,7 @@ from .models import Task, TodoList
 from .ports import DeltaPage, ProviderError, ProviderOffline
 
 GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
+MAX_RETRY_AFTER_S = 60.0
 TokenProvider = Callable[[bool], str]  # force_refresh -> access token
 
 
@@ -65,7 +66,7 @@ class GraphClient:
     def _retry_delay(response: httpx.Response, attempt: int) -> float:
         header = response.headers.get("Retry-After")
         if header and header.isdigit():
-            return float(header)
+            return min(float(header), MAX_RETRY_AFTER_S)  # the sync thread must not sleep for hours
         return float(2**attempt)
 
     @staticmethod
@@ -75,6 +76,13 @@ class GraphClient:
         except ValueError:
             error = {}
         return GraphError(response.status_code, error.get("code", "unknown"), error.get("message", response.text[:200]))
+
+    @staticmethod
+    def _graph_link(link: str) -> str:
+        """A paging link from a response: it gets our token, so it must lead back to Graph."""
+        if not link.startswith(GRAPH_ROOT + "/"):
+            raise GraphError(0, "unexpectedLink", "paging link outside Microsoft Graph")
+        return link
 
     def _json(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
         response = self._request(method, url, **kwargs)
@@ -87,7 +95,7 @@ class GraphClient:
             next_link = page.get("@odata.nextLink")
             if not next_link:
                 return
-            page = self._json("GET", next_link)
+            page = self._json("GET", self._graph_link(next_link))
 
     # --- lists ----------------------------------------------------------------------------------------
 
@@ -186,7 +194,8 @@ class GraphClient:
 
     def delta_tasks(self, list_id: str, delta_link: str | None = None) -> DeltaPage:
         """Follow a delta round to its end. Pass the previous ``delta_link`` to get only what changed."""
-        page = self._json("GET", delta_link or f"/me/todo/lists/{list_id}/tasks/delta")
+        start = self._graph_link(delta_link) if delta_link else f"/me/todo/lists/{list_id}/tasks/delta"
+        page = self._json("GET", start)
         result = DeltaPage()
         while True:
             for item in page.get("value", []):
@@ -195,7 +204,7 @@ class GraphClient:
                 else:
                     result.changed.append(item)
             if "@odata.nextLink" in page:
-                page = self._json("GET", page["@odata.nextLink"])
+                page = self._json("GET", self._graph_link(page["@odata.nextLink"]))
                 continue
             result.delta_link = page.get("@odata.deltaLink")
             return result

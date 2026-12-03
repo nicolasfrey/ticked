@@ -150,3 +150,16 @@ def test_rolling_due_windows_never_overlap(svc):
     assert [task.title for _l, task in service.view(NEXT_30, now)] == ["in 8", "in 30"]
     typed = service.quick_add(QuickAdd(title="typed here"), NEXT_7, TODAY_DATE)
     assert typed.task_id in [task.id for _l, task in service.view(NEXT_7, now)]
+
+
+def test_large_file_refused_before_reading(svc, tmp_path):
+    from ticked.tasks import MAX_FILE_BYTES, FileTooLarge
+
+    service, server, engine, list_id = svc
+    task_id = service.quick_add(QuickAdd(title="x"), list_id, TODAY_DATE).task_id
+    engine.sync()
+    big = tmp_path / "big.bin"
+    with big.open("wb") as handle:
+        handle.truncate(MAX_FILE_BYTES + 1)
+    with pytest.raises(FileTooLarge):
+        service.add_file(task_id, big)

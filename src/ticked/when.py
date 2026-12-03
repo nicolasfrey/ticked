@@ -33,6 +33,16 @@ _WEEKDAYS = {
 }
 
 
+def _fold_aligned(text: str) -> str:
+    """Like ``_fold``, one character for one: match positions in it are positions in the original text."""
+
+    def one(char: str) -> str:
+        base = [c for c in unicodedata.normalize("NFD", char.lower()) if unicodedata.category(c) != "Mn"]
+        return base[0] if len(base) == 1 else char  # an emoji selector, a combining accent: kept as is
+
+    return "".join(one(char) for char in text)
+
+
 def _fold(text: str) -> str:
     """Lowercase without accents, for matching list names and keywords."""
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
@@ -198,7 +208,8 @@ _PART_KEYS = {
 
 
 def _part_key(phrase: str) -> str:
-    for word, key in _PART_KEYS.items():
+    # longest first: "apres-midi" contains "midi", "afternoon" contains "noon"
+    for word, key in sorted(_PART_KEYS.items(), key=lambda item: -len(item[0])):
         if word in phrase:
             return key
     return "evening"
@@ -213,7 +224,8 @@ _DAY_WORD = re.compile(
     r"wednesday|thursday|friday|saturday|sunday)(?: prochain)?)\b",
     re.I,
 )
-_DATE = re.compile(r"\b(?:le\s+)?(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?\b", re.I)
+# 24/12, 24/12/2026, le 24.12, 24.12.2026 — but not "Ubuntu 24.04" or "Python 3.12" (a dot needs "le" or a year)
+_DATE = re.compile(r"\b(le\s+)?(\d{1,2})([/.])(\d{1,2})(?:[/.](\d{2}|\d{4}))?\b", re.I)
 _DAY_OF_MONTH = re.compile(r"\ble\s+(\d{1,2})(?!\s*(?:h|:|/|\.|\d))\b", re.I)
 _TIME = re.compile(r"(?:\b(?:a|à|at)\s+)?\b(\d{1,2})\s*(?:h\s*(\d{2})?|:(\d{2})|\s*(am|pm))(?![\w/])", re.I)
 _IMPORTANT = re.compile(r"(?:^|\s)!+(?=\s|$)")
@@ -256,7 +268,7 @@ def parse_quick_add(
     """
     today = now.date()
     tz = now.tzinfo
-    folded = _fold(text)
+    folded = _fold_aligned(text)
     spans: list[tuple[int, int]] = []
     result = QuickAdd(title=text.strip())
     day: date | None = None
@@ -298,8 +310,9 @@ def parse_quick_add(
             at = hours[_part_key(match.group(2).lower())]
         take(match)
 
-    if day is None and (match := _DATE.search(folded)):
-        d, m, y = int(match.group(1)), int(match.group(2)), match.group(3)
+    dates = (m for m in _DATE.finditer(folded) if m.group(3) == "/" or m.group(1) or m.group(5))
+    if day is None and (match := next(dates, None)):
+        d, m, y = int(match.group(2)), int(match.group(4)), match.group(5)
         year = (int(y) + 2000 if len(y) == 2 else int(y)) if y else today.year
         try:
             day = date(year, m, d)

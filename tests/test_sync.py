@@ -404,3 +404,37 @@ def test_deleting_a_task_drops_its_refused_changes(env):
     engine.delete_task(task_id)
     engine.sync()
     assert task_id not in server.tasks_[list_id] and not store.failed()
+
+
+def test_task_deleted_while_its_creation_is_in_flight_is_deleted_there_too(env):
+    server, store, engine, list_id = env
+    engine.sync()
+    local_id = engine.add_task(list_id, {"title": "oops"})
+    original = server.create_task_raw
+
+    def create_then_delete_locally(list_id_, payload):
+        created = original(list_id_, payload)
+        engine.delete_task(local_id)  # the user deletes it while the request is on its way
+        return created
+
+    server.create_task_raw = create_then_delete_locally
+    engine.sync()
+    server.create_task_raw = original
+    engine.sync()
+    assert server.tasks_[list_id] == {} and store.task(engine.renamed[local_id]) is None
+
+
+def test_a_refused_list_does_not_stop_the_others(env):
+    server, store, engine, list_id = env
+    other = server.add_list("Other")
+    server.seed_task(other, title="x")
+    original = server.delta_tasks
+
+    def refuse_first(list_id_, link=None):
+        if list_id_ == list_id:
+            raise GraphError(403, "accessDenied", "no")
+        return original(list_id_, link)
+
+    server.delta_tasks = refuse_first
+    report = engine.sync()
+    assert report.problem and [task.title for task in store.tasks(other)] == ["x"]

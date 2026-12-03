@@ -40,6 +40,7 @@ class SyncReport:
     full_resyncs: int = 0
     offline: bool = False
     errors: list[str] = field(default_factory=list)
+    problem: str | None = None  # why this sync did not finish (server busy, signed out of Graph, a list refused…)
 
 
 class SyncEngine:
@@ -70,11 +71,10 @@ class SyncEngine:
         return task_id
 
     def update_task(self, task_id: str, patch: dict[str, Any]) -> None:
-        task_id = self._current(task_id)
-        list_id = self._list_of(task_id)
-        raw = self.store.raw_task(task_id) or {}
-        raw.update(patch)
-        with self.store.transaction():
+        with self.store.transaction():  # resolve, read and write under one lock: a sync may rename the task
+            task_id, list_id = self._locate(task_id)
+            raw = self.store.raw_task(task_id) or {"id": task_id}
+            raw.update(patch)
             self.store.put_task(list_id, raw)
             self.store.enqueue("update_task", list_id, task_id, patch)
 
@@ -82,21 +82,19 @@ class SyncEngine:
         self.update_task(task_id, {"status": "completed" if done else "notStarted"})
 
     def delete_task(self, task_id: str) -> None:
-        task_id = self._current(task_id)
-        list_id = self._list_of(task_id)
         with self.store.transaction():
+            task_id, list_id = self._locate(task_id)
             self.store.delete_task(task_id)
             self.store.forget_changes(task_id)  # earlier edits no longer matter, refused ones would block the delete
             if not is_local(task_id):  # a task that never reached the server has nothing to delete there
                 self.store.enqueue("delete_task", list_id, task_id)
 
     def add_step(self, task_id: str, title: str) -> str:
-        task_id = self._current(task_id)
-        list_id = self._list_of(task_id)
         step_id = new_local_id()
-        raw = self.store.raw_task(task_id) or {}
-        raw.setdefault("checklistItems", []).append({"id": step_id, "displayName": title, "isChecked": False})
         with self.store.transaction():
+            task_id, list_id = self._locate(task_id)
+            raw = self.store.raw_task(task_id) or {"id": task_id}
+            raw.setdefault("checklistItems", []).append({"id": step_id, "displayName": title, "isChecked": False})
             self.store.put_task(list_id, raw)
             self.store.enqueue("add_step", list_id, task_id, {"displayName": title}, step_id=step_id)
         return step_id
@@ -112,31 +110,32 @@ class SyncEngine:
         return self.renamed.get(item_id, item_id)
 
     def delete_step(self, task_id: str, step_id: str) -> None:
-        task_id, step_id = self._current(task_id), self._current(step_id)
-        list_id = self._list_of(task_id)
-        raw = self.store.raw_task(task_id) or {}
-        raw["checklistItems"] = [item for item in raw.get("checklistItems", []) if item["id"] != step_id]
         with self.store.transaction():
+            task_id, list_id = self._locate(task_id)
+            step_id = self._current(step_id)
+            raw = self.store.raw_task(task_id) or {"id": task_id}
+            raw["checklistItems"] = [item for item in raw.get("checklistItems", []) if item["id"] != step_id]
             self.store.put_task(list_id, raw)
             self.store.enqueue("delete_step", list_id, task_id, step_id=step_id)
 
     def _edit_step(self, task_id: str, step_id: str, patch: dict[str, Any]) -> None:
-        task_id, step_id = self._current(task_id), self._current(step_id)
-        list_id = self._list_of(task_id)
-        raw = self.store.raw_task(task_id) or {}
-        for item in raw.get("checklistItems", []):
-            if item["id"] == step_id:
-                item.update(patch)
         with self.store.transaction():
+            task_id, list_id = self._locate(task_id)
+            step_id = self._current(step_id)
+            raw = self.store.raw_task(task_id) or {"id": task_id}
+            for item in raw.get("checklistItems", []):
+                if item["id"] == step_id:
+                    item.update(patch)
             self.store.put_task(list_id, raw)
             self.store.enqueue("update_step", list_id, task_id, patch, step_id=step_id)
 
-    def _list_of(self, task_id: str) -> str:
-        with self.store.transaction():  # wait for a rename in progress, then read
-            list_id = self.store.task_list_id(self._current(task_id))
+    def _locate(self, task_id: str) -> tuple[str, str]:
+        """Current id and list of a task. Call inside a transaction so a rename cannot slip in between."""
+        task_id = self._current(task_id)
+        list_id = self.store.task_list_id(task_id)
         if list_id is None:
             raise KeyError(f"unknown task {task_id}")
-        return list_id
+        return task_id, list_id
 
     # --- lists (online only in v1: they are rare and need the server id at once) ---------------------------
 
@@ -168,6 +167,9 @@ class SyncEngine:
         except ProviderOffline as exc:
             report.offline = True
             report.errors.append(f"network: {exc}")
+        except ProviderError as exc:  # the lists themselves could not be read
+            report.problem = str(exc)
+            report.errors.append(str(exc))
         return report
 
     def push(self, report: SyncReport) -> bool:
@@ -185,6 +187,7 @@ class SyncEngine:
                     continue
                 if exc.status in RETRY_LATER:
                     report.errors.append(str(exc))
+                    report.problem = str(exc)
                     return False
                 give_up = entry.attempts + 1 >= MAX_ATTEMPTS
                 self.store.attempt_failed(entry.seq, str(exc), give_up=give_up)
@@ -238,7 +241,11 @@ class SyncEngine:
 
     def _adopt_created(self, entry: OutboxEntry, server: dict[str, Any]) -> None:
         """Swap the local ids (task and steps, matched by position) for the server ones."""
-        local = self.store.raw_task(entry.task_id) or {}
+        local = self.store.raw_task(entry.task_id)
+        if local is None:  # deleted here while its creation was on its way: delete it there too
+            self.store.enqueue("delete_task", entry.list_id, server["id"])
+            self.renamed[entry.task_id] = server["id"]
+            return
         local_steps = local.get("checklistItems", [])
         server_steps = server.get("checklistItems", [])
         with self.store.transaction():
@@ -270,7 +277,11 @@ class SyncEngine:
             self.store.remove_lists_except({todo_list.id for todo_list in remote_lists})
         report.lists = len(remote_lists)
         for todo_list in remote_lists:
-            self._pull_list(todo_list.id, report)
+            try:
+                self._pull_list(todo_list.id, report)
+            except ProviderError as exc:  # one list refused: the others still come down
+                report.problem = f"{todo_list.name}: {exc}"
+                report.errors.append(report.problem)
 
     def _pull_list(self, list_id: str, report: SyncReport) -> None:
         link = self.store.delta_link(list_id)

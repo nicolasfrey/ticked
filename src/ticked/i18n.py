@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 The Ticked contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Translations read straight from ``po/<lang>.po`` (no build step, no msgfmt needed).
+"""Translations read straight from ``ticked/po/<lang>.po`` (no build step, no msgfmt needed).
 
 Packaging may later compile .mo files; the lookup stays the same: ``from ticked.i18n import _``.
 """
@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 
 _CATALOG: dict[str, str] = {}
-PO_DIRS = [Path(__file__).resolve().parent / "po", Path(__file__).resolve().parents[2] / "po"]
+PO_DIRS = [Path(__file__).resolve().parent / "po"]  # inside the package, so an installed copy has them
 
 
 def _unquote(chunk: str) -> str:

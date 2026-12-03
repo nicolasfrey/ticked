@@ -56,6 +56,7 @@ class TickedApp(Adw.Application):
         adopt_single_account(self.paths, index, self.auth.accounts())
         self.accounts = AccountRegistry(index, default_session_factory(self.paths, self.auth.token_source, self.zone))
         self.syncs: dict[str, SyncController] = {}
+        self._signing_in = False
         self.reminders = ReminderWatcher(self, lambda: list(self.accounts), self.zone, self._reminder_state)
         self.tray = TrayIcon(self.show_window, self._tray_menu)
         self._install_actions()
@@ -213,6 +214,9 @@ class TickedApp(Adw.Application):
     # --- sign-in --------------------------------------------------------------------------------------
 
     def _sign_in(self) -> None:
+        if self._signing_in:
+            return  # one browser sign-in at a time
+        self._signing_in = True
         if self.accounts.current is None:
             self.window.show_sign_in(busy=True)
         threading.Thread(target=self._sign_in_worker, daemon=True).start()
@@ -220,19 +224,21 @@ class TickedApp(Adw.Application):
     def _sign_in_worker(self) -> None:
         try:
             account = self.auth.sign_in_browser()
-        except Exception as exc:  # AuthError, or MSAL network errors
+        except Exception as exc:  # AuthError (refused, timed out), or MSAL network errors
             message = str(exc)
             GLib.idle_add(lambda: (self._sign_in_failed(message), False)[1])
             return
         GLib.idle_add(lambda: (self._signed_in(account), False)[1])
 
     def _signed_in(self, account: SignedInAccount) -> None:
+        self._signing_in = False
         session = self.accounts.add(account)
         self._start_session(session)
         self.syncs[session.key].sync_now()
         self._show_current()
 
     def _sign_in_failed(self, message: str) -> None:
+        self._signing_in = False
         self._show_current()
         self.window.toast(_("Sign-in failed: {error}").format(error=message))
 
@@ -372,11 +378,19 @@ class TickedApp(Adw.Application):
     def _sign_out(self, key: str) -> None:
         """Forget one account entirely: its token, its local copy, pending changes and cached files."""
         controller = self.syncs.pop(key, None)
-        if controller:
-            controller.stop()
         self.reminders.forget_account(key)
         self.auth.sign_out(key)
-        self.accounts.remove(key)
+        session = self.accounts.detach(key)
+        if session is not None:
+
+            def erase() -> None:
+                session.close()
+                session.erase()
+
+            if controller:
+                controller.stop(then=erase)  # a sync may still be using its database: erase once it is over
+            else:
+                erase()
         self._show_current()
 
     def _action_preferences(self, *_args) -> None:
@@ -429,6 +443,9 @@ def _guard_criticals(limit: int = 1000, window_s: float = 60.0) -> None:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
+    # httpx logs every URL at INFO (ids, delta tokens): not in logs people are asked to paste
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     paths = default_paths()
     paths.migrate_from_old_name()
     paths.make_private()

@@ -34,6 +34,9 @@ class AccountSession:
 
     def close(self) -> None:
         self.store.close()
+        close_client = getattr(self.engine.client, "close", None)
+        if close_client:
+            close_client()  # the HTTP connection pool
 
     def erase(self) -> None:
         """Delete this account's local copy (database and cached files) from the disk."""
@@ -56,14 +59,19 @@ class AccountIndex:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             return cls(path)
-        accounts = [SignedInAccount(item["key"], item.get("username", "")) for item in data.get("accounts", [])]
-        return cls(path, accounts, data.get("current"))
+        try:
+            accounts = [SignedInAccount(str(item["key"]), str(item.get("username", ""))) for item in data["accounts"]]
+        except (KeyError, TypeError, AttributeError):  # not the shape we write: as if there were no file
+            return cls(path)
+        current = data.get("current")
+        return cls(path, accounts, current if any(a.key == current for a in accounts) else None)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".json.tmp")
         payload = {"current": self.current, "accounts": [{"key": a.key, "username": a.username} for a in self.accounts]}
         temporary.write_text(json.dumps(payload, indent=2))
+        os.chmod(temporary, 0o600)  # e-mail addresses: owner only
         os.replace(temporary, self.path)
 
     def add(self, account: SignedInAccount) -> None:
@@ -142,13 +150,18 @@ class AccountRegistry:
         self._index.add(account)
         return session
 
-    def remove(self, key: str) -> None:
-        """Sign-out of one account: close and erase its local data; the others are untouched."""
+    def detach(self, key: str) -> AccountSession | None:
+        """Sign-out of one account: it is no longer listed; the caller closes and erases it once its sync is over."""
         session = self._sessions.pop(key, None)
+        self._index.remove(key)
+        return session
+
+    def remove(self, key: str) -> None:
+        """Detach, close and erase at once (when nothing can be using the session)."""
+        session = self.detach(key)
         if session is not None:
             session.close()
             session.erase()
-        self._index.remove(key)
 
 
 def adopt_single_account(paths: AppPaths, index: AccountIndex, signed_in: list[SignedInAccount]) -> None:

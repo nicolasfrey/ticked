@@ -31,11 +31,14 @@ DEFAULTS: dict[str, Any] = {
 def load() -> dict[str, Any]:
     try:
         stored = json.loads((config_dir() / "settings.json").read_text())
-        merged = {**DEFAULTS, **stored}
-        merged["times"] = {**DEFAULTS["times"], **stored.get("times", {})}
-        return merged
     except (OSError, ValueError):
         return dict(DEFAULTS)
+    if not isinstance(stored, dict):  # hand-edited into something else: start from the defaults
+        return dict(DEFAULTS)
+    merged = {**DEFAULTS, **stored}
+    times = stored.get("times")
+    merged["times"] = {**DEFAULTS["times"], **(times if isinstance(times, dict) else {})}
+    return merged
 
 
 def save(values: dict[str, Any]) -> None:

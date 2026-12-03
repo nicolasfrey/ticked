@@ -26,6 +26,9 @@ ticked = "ticked.ui.app:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+ticked = ["data/**/*", "po/*.po"]  # icons and translations travel with the package
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]

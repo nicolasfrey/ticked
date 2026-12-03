@@ -66,7 +66,11 @@ class SecretTokenCache:
         value = self._backend.lookup()
         if value is None and self._legacy and self._legacy.exists():
             value = self._legacy.read_text()
-            self.save(value)
+            try:
+                self.save(value)
+            except Exception as exc:  # keyring locked or missing: keep the file until it can move there
+                log.warning("could not move the sign-in to the keyring: %s", exc)
+                return value
         if value is not None and self._legacy:
             self._legacy.unlink(missing_ok=True)
         return value

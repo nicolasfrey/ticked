@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_every_ui_string_has_a_french_translation():
-    catalog = i18n.parse_po((ROOT / "po" / "fr.po").read_text(encoding="utf-8"))
+    catalog = i18n.parse_po((ROOT / "src" / "ticked" / "po" / "fr.po").read_text(encoding="utf-8"))
     used = set()
     for path in (ROOT / "src" / "ticked" / "ui").glob("*.py"):
         used |= {eval(f'"{m}"') for m in re.findall(r'_\("((?:[^"\\]|\\.)*)"\)', path.read_text())}
@@ -19,7 +19,7 @@ def test_every_ui_string_has_a_french_translation():
 
 
 def test_placeholders_survive_translation():
-    catalog = i18n.parse_po((ROOT / "po" / "fr.po").read_text(encoding="utf-8"))
+    catalog = i18n.parse_po((ROOT / "src" / "ticked" / "po" / "fr.po").read_text(encoding="utf-8"))
     for key, value in catalog.items():
         assert re.findall(r"\{\w+\}", key) == re.findall(r"\{\w+\}", value), key
 

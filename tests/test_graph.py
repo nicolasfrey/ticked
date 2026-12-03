@@ -144,3 +144,12 @@ def test_delta_collects_changes_removals_and_link():
     assert [item["id"] for item in page.changed] == ["t1"]
     assert page.removed == ["t2"]
     assert page.delta_link.endswith("$deltatoken=y")
+
+
+def test_paging_link_outside_graph_is_refused():
+    from ticked.graph import GraphClient, GraphError
+
+    client = GraphClient(lambda refresh: "token")
+    with pytest.raises(GraphError):
+        client._graph_link("https://evil.example/steal")
+    assert client._graph_link("https://graph.microsoft.com/v1.0/me/todo/lists?$skiptoken=2")

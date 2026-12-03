@@ -107,7 +107,7 @@ Faite une fois par le mainteneur (le mainteneur), voir `docs/DECLARATION-APPLI.m
   répétition complexe (créée ailleurs) est affichée « personnalisée » et non modifiable.
 - Retirer échéance, rappel, répétition par `null` : accepté par Graph (vérifié le 02/12), même échéance + répétition
   ensemble ; l'interface retire la répétition quand on retire l'échéance.
-- Textes source en anglais ; **traduction française dès maintenant** (`po/fr.po`, lue directement par `ticked/i18n.py`,
+- Textes source en anglais ; **traduction française dès maintenant** (`src/ticked/po/fr.po`, lue directement par `ticked/i18n.py`,
   sans compilation : msgfmt absent du poste). Un test vérifie que chaque texte de l'interface est traduit.
 
 ### Retours de le mainteneur du 02/12 (lot 2)

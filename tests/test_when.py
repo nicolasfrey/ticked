@@ -223,3 +223,36 @@ def test_due_presets_one_per_day_in_date_order():
 def test_parse_end_of(text, due):
     parsed = parse_quick_add(text, WED, LISTS)
     assert parsed.due == due and parsed.title in ("Rapport", "Report") and parsed.reminder is None
+
+
+@pytest.mark.parametrize(
+    ("text", "title", "hour"),
+    [
+        ("Sieste cet après-midi", "Sieste", 14),
+        ("Sieste demain après-midi", "Sieste", 14),
+        ("Nap this afternoon", "Nap", 14),
+        ("Déjeuner à midi", "Déjeuner", 12),
+    ],
+)
+def test_afternoon_is_not_noon(text, title, hour):
+    parsed = parse_quick_add(text, WED, LISTS)
+    assert parsed.title == title and parsed.reminder.hour == hour
+
+
+def test_emoji_and_decomposed_accents_keep_the_title_whole():
+    import unicodedata
+
+    assert parse_quick_add("❤️ appeler Paul demain", WED, LISTS).title == "❤️ appeler Paul"
+    decomposed = unicodedata.normalize("NFD", "Réunion équipe demain")
+    assert parse_quick_add(decomposed, WED, LISTS).title == unicodedata.normalize("NFD", "Réunion équipe")
+
+
+@pytest.mark.parametrize("text", ["Installer Ubuntu 24.04", "Passer à Python 3.12"])
+def test_version_numbers_are_not_dates(text):
+    parsed = parse_quick_add(text, WED, LISTS)
+    assert parsed.title == text and parsed.due is None and parsed.reminder is None
+
+
+def test_dotted_dates_with_le_or_a_year():
+    assert parse_quick_add("Rendu le 24.12", WED, LISTS).due == date(2026, 12, 24)
+    assert parse_quick_add("Rendu 24.12.2027", WED, LISTS).due == date(2027, 12, 24)

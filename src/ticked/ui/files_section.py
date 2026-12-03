@@ -12,7 +12,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from ..i18n import _
 from ..ports import ProviderError, ProviderOffline
 from ..store import is_local
-from ..tasks import TaskService
+from ..tasks import FileTooLarge, TaskService
 from .background import describe_error, run_in_background
 
 
@@ -62,7 +62,7 @@ class FilesSection(Adw.PreferencesGroup):
         task_id = self.task_id
 
         def failed(exc: BaseException) -> None:
-            if isinstance(exc, ProviderError) and exc.code == "attachmentTooLarge":
+            if isinstance(exc, FileTooLarge) or (isinstance(exc, ProviderError) and exc.code == "attachmentTooLarge"):
                 message = _("Files above 3 MB cannot be attached yet")
             elif isinstance(exc, ProviderOffline):
                 message = _("Files need a connection")

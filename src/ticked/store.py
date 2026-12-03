@@ -83,8 +83,9 @@ class OutboxEntry:
 
 
 def _iso(value: dict[str, Any] | None) -> str | None:
+    """Always UTC: stored stamps are compared as text (a reminder sent in another time zone notified every 20 s)."""
     parsed = parse_graph_datetime(value)
-    return parsed.isoformat() if parsed else None
+    return parsed.astimezone(UTC).isoformat() if parsed else None
 
 
 class Store:
@@ -101,9 +102,25 @@ class Store:
         if str(path) != ":memory:":
             self._db.execute("PRAGMA journal_mode = WAL")
         self._db.executescript(SCHEMA)
+        self._stamps_to_utc()
+
+    def _stamps_to_utc(self) -> None:
+        """Caches written before stamps were kept in UTC: rewrite the ones in another offset, once."""
+        with self.transaction() as db:
+            rows = db.execute(
+                "SELECT id, data FROM tasks WHERE (reminder IS NOT NULL AND reminder NOT LIKE '%+00:00')"
+                " OR (due IS NOT NULL AND due NOT LIKE '%+00:00')"
+            ).fetchall()
+            for row in rows:
+                raw = json.loads(row["data"])
+                db.execute(
+                    "UPDATE tasks SET due = ?, reminder = ? WHERE id = ?",
+                    (_iso(raw.get("dueDateTime")), _iso(raw.get("reminderDateTime")), row["id"]),
+                )
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:  # never under a transaction of another thread
+            self._db.close()
 
     def reset(self) -> None:
         """Forget everything (sign-out): tasks, lists, pending changes, notified reminders."""

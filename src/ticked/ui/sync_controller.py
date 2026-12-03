@@ -39,6 +39,8 @@ class SyncController:
         self._timer_id = 0
         self._period = PERIOD_SECONDS
         self._last_start = 0.0
+        self._stopped = False
+        self._after_stop: Callable[[], None] | None = None
 
     def start(self) -> None:
         if not self._timer_id:
@@ -60,11 +62,25 @@ class SyncController:
         if time.monotonic() - self._last_start >= min_gap:
             self.sync_now()
 
-    def stop(self) -> None:
+    def stop(self, then: Callable[[], None] | None = None) -> None:
+        """No more syncs; ``then`` runs once a sync in progress is over (to close the account's database safely)."""
         for source in (self._timer_id, self._debounce_id):
             if source:
                 GLib.source_remove(source)
         self._timer_id = self._debounce_id = 0
+        self._stopped = True
+        if self._running:
+            self._after_stop = then
+        elif then:
+            then()
+
+    def _wind_up(self) -> bool:
+        """The sync that was running when stop() came is over: nothing to report, only clean up."""
+        self._running = False
+        then, self._after_stop = self._after_stop, None
+        if then:
+            then()
+        return GLib.SOURCE_REMOVE
 
     def _tick(self) -> bool:
         self.sync_now()
@@ -82,6 +98,8 @@ class SyncController:
         return GLib.SOURCE_REMOVE
 
     def sync_now(self) -> None:
+        if self._stopped:
+            return
         if self._running:
             self._again = True
             return
@@ -102,17 +120,25 @@ class SyncController:
         except ProviderOffline as exc:  # token refresh without network
             report = SyncReport(offline=True, errors=[str(exc)])
         except Exception as exc:  # a bug, a database error…: not "offline", and keep the trace
+            if self._stopped:  # signed out meanwhile: errors from a closing account are expected
+                GLib.idle_add(self._wind_up)
+                return
             log.exception("sync failed")
-            report = SyncReport(errors=[f"{type(exc).__name__}: {exc}"], failed=1)
+            message = f"{type(exc).__name__}: {exc}"
+            report = SyncReport(errors=[message], failed=1, problem=message)
         GLib.idle_add(self._finished, report)
 
     def _signed_out(self, message: str) -> bool:
+        if self._stopped:
+            return self._wind_up()
         self._running = False
         self._again = False
         self._on_signed_out(message)
         return GLib.SOURCE_REMOVE
 
     def _finished(self, report: SyncReport) -> bool:
+        if self._stopped:
+            return self._wind_up()
         self._running = False
         self._on_finished(report)
         if self._again:

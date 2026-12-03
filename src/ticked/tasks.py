@@ -43,6 +43,13 @@ DUE_WINDOWS = {NEXT_7: (1, 7), NEXT_30: (8, 30)}
 FLAGGED_EMAILS = "flaggedEmails"
 
 
+MAX_FILE_BYTES = 3 * 1024 * 1024  # Graph takes larger files only through upload sessions, refused to personal accounts
+
+
+class FileTooLarge(Exception):
+    """Above the 3 MB Microsoft To Do accepts here."""
+
+
 class NotSyncedYet(Exception):
     """The task only exists locally: server-side operations (files) must wait for the next sync."""
 
@@ -300,6 +307,8 @@ class TaskService:
         return target
 
     def add_file(self, task_id: str, path: Path) -> dict[str, Any]:
+        if path.stat().st_size > MAX_FILE_BYTES:  # checked before reading it all into memory
+            raise FileTooLarge(path.name)
         list_id, server_id = self._server_ids(task_id)
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         added = self._attachments.add_attachment(list_id, server_id, path.name, path.read_bytes(), mime)

@@ -145,6 +145,8 @@ class TaskDetail(Gtk.Box):
 
     def show_task(self, task_id: str | None, focus_title: bool = False) -> None:
         changed = task_id != self.task_id
+        if changed:
+            self.save_pending()  # the note of the task being left, typed but not yet saved
         self.task_id = task_id
         self._hidden_steps.clear()
         self.reload(force=True)
@@ -347,6 +349,11 @@ class TaskDetail(Gtk.Box):
 
         dialog.connect("response", on_response)
         dialog.present(self.get_root())
+
+    def save_pending(self) -> None:
+        """Save what is typed but not saved yet (the note saves when it loses the focus)."""
+        if self.task_id and not self._loading:
+            self._save_note(None)
 
     def _save_note(self, _controller) -> None:
         if not self.task_id:

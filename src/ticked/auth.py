@@ -19,6 +19,7 @@ SCOPES = ["Tasks.ReadWrite", "User.Read"]  # offline_access is added by MSAL
 # Public client registered for personal Microsoft accounts only (02/12/2026): not a secret, meant to ship in the app.
 DEFAULT_CLIENT_ID = "9126e163-9b9e-47fa-9e7d-630104378b44"
 DEFAULT_AUTHORITY = "https://login.microsoftonline.com/common"
+SIGN_IN_TIMEOUT_S = 300
 
 
 class TokenCacheBackend(Protocol):
@@ -183,7 +184,10 @@ class Auth:
 
     def sign_in_browser(self) -> SignedInAccount:
         """Authorization code + PKCE through the system browser and a loopback redirect (desktop app)."""
-        result = self._check(self._app.acquire_token_interactive(SCOPES, prompt="select_account"))
+        # without a timeout, a closed browser tab leaves the sign-in waiting for ever
+        result = self._check(
+            self._app.acquire_token_interactive(SCOPES, prompt="select_account", timeout=SIGN_IN_TIMEOUT_S)
+        )
         self._save()
         return self._resolve(result)
 

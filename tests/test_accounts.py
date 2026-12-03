@@ -73,3 +73,37 @@ def test_old_single_database_is_adopted_by_the_first_account(tmp_path):
     assert paths.account(PERSO.key).database.read_text() == "old db" and not paths.database.exists()
     assert AccountIndex.load(paths.accounts_index).current == PERSO.key
     adopt_single_account(paths, AccountIndex.load(paths.accounts_index), [PERSO])  # idempotent
+
+
+def test_index_of_an_unexpected_shape_reads_as_empty(tmp_path):
+    path = tmp_path / "accounts.json"
+    for content in ('["a"]', '{"accounts": [{"username": "x"}]}', '{"accounts": 3}'):
+        path.write_text(content)
+        assert AccountIndex.load(path).accounts == []
+    path.write_text('{"current": "gone", "accounts": [{"key": "k", "username": "u"}]}')
+    assert AccountIndex.load(path).current is None
+
+
+def test_index_file_is_private(tmp_path):
+    index = AccountIndex(tmp_path / "accounts.json")
+    index.add(SignedInAccount("k", "u@example.com"))
+    assert (tmp_path / "accounts.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_legacy_token_kept_when_the_keyring_refuses(tmp_path):
+    from ticked.secretcache import SecretTokenCache
+
+    class Locked:
+        def lookup(self):
+            return None
+
+        def store(self, data):
+            raise RuntimeError("keyring locked")
+
+        def clear(self):
+            pass
+
+    legacy = tmp_path / "token_cache.json"
+    legacy.write_text("{}")
+    assert SecretTokenCache(legacy, Locked()).load() == "{}"
+    assert legacy.exists()  # moved later, once the keyring works

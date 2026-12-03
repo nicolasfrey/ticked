@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import shlex
 import sys
 from collections.abc import Callable
@@ -22,7 +23,9 @@ SRC = Path(__file__).resolve().parents[2]
 
 
 def launch_command(*extra: str) -> str:
-    """How to start this very copy of Ticked (development venv today, Flatpak later)."""
+    """How to start this very copy of Ticked: through Flatpak when sandboxed, else this interpreter and source."""
+    if os.environ.get("FLATPAK_ID"):
+        return " ".join(["flatpak", "run", shlex.quote(os.environ["FLATPAK_ID"]), *extra])
     return " ".join(["env", f"PYTHONPATH={shlex.quote(str(SRC))}", shlex.quote(sys.executable), "-m", "ticked", *extra])
 
 
