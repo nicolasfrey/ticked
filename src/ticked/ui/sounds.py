@@ -11,6 +11,7 @@ from gi.repository import Gio, GLib, Gtk
 from ..i18n import _
 
 THEME_DIRS = (
+    "/app/share/sounds/freedesktop/stereo",  # bundled in the Flatpak (the runtime has no sound theme)
     "/usr/share/sounds/Yaru/stereo",
     "/usr/share/sounds/freedesktop/stereo",
     "/run/host/usr/share/sounds/Yaru/stereo",

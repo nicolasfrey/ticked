@@ -8,3 +8,7 @@ dist/
 token_cache.json
 client_id
 .ruff_cache/
+.flatpak-builder/
+build-dir/
+repo/
+*.flatpak

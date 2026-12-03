@@ -597,3 +597,6 @@ msgstr "Sombre"
 
 msgid "Sync problem: {error}"
 msgstr "Problème de synchronisation : {error}"
+
+msgid "Show reminders with the window closed"
+msgstr "Afficher les rappels quand la fenêtre est fermée"

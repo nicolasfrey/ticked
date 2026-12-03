@@ -178,12 +178,28 @@ def capture(window: Gtk.Window, path: Path) -> None:
     print(f"wrote {path}")
 
 
+STOCK_BLUE = "#3584e4"  # GNOME's default accent: some distributions (Ubuntu) ship another one
+
+
+def stock_accent(window: Gtk.Window) -> None:
+    """Store screenshots in GNOME's stock blue, whatever accent this desktop's libadwaita defaults to."""
+    css = Gtk.CssProvider()
+    css.load_from_string(
+        f"@define-color accent_bg_color {STOCK_BLUE};\n"
+        f".open-task {{ background-color: alpha({STOCK_BLUE}, 0.25); }}\n"
+        f":root {{ --accent-bg-color: {STOCK_BLUE}; }}"
+    )
+    Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+    Adw.StyleManager.get_accent_color = lambda _self: Adw.AccentColor.BLUE  # the coloured badges read it here
+
+
 def take_shots(application, ids: dict[str, str], folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     window = application.window
     style = Adw.StyleManager.get_default()
     # a window behind others gets no frames: animations (the detail sliding in) would stay at their start
     Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
+    stock_accent(window)
     style.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
 
     def show(view: str, task_id: str | None) -> None:

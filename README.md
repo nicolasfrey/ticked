@@ -46,9 +46,10 @@ The status icon next to the clock needs the *AppIndicator and KStatusNotifierIte
 - Ticked talks only to Microsoft (`login.microsoftonline.com` to sign in, `graph.microsoft.com` for your tasks).
   No analytics, no other server.
 - Your sign-in token is stored in the system keyring (GNOME Keyring / Secret Service).
-- A cache of your tasks is kept on your computer (`~/.local/share/ticked/`, readable by you only) so Ticked works
-  offline.
-- Only personal Microsoft accounts are supported for now.
+- A cache of your tasks is kept on your computer (`~/.var/app/io.github.nicolasfrey.Ticked/` with Flatpak, readable
+  by you only) so Ticked works offline.
+- Personal Microsoft accounts and work or school accounts; for a work account, your organisation may have to approve
+  Ticked first (Microsoft then asks an administrator).
 
 ## Development
 
@@ -60,10 +61,18 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/pip install msal httpx
 PYTHONPATH=src .venv/bin/python -m ticked
 
-# tests, in a container
+# try the interface on made-up data, without a Microsoft account
+PYTHONPATH=src .venv/bin/python tools/demo.py
+
+# tests and lint, in a container
 docker build -f docker/Dockerfile.test -t ticked-test .
-docker run --rm -v "$PWD":/app ticked-test pytest -q
+docker run --rm -v "$PWD":/src -w /src ticked-test sh -c "pytest -q -p no:cacheprovider && ruff check src tests tools"
+
+# the Flatpak
+flatpak-builder --user --install --force-clean build-dir build-aux/flatpak/io.github.nicolasfrey.Ticked.yml
 ```
+
+Store screenshots: `PYTHONPATH=src .venv/bin/python tools/demo.py --shots data/screenshots`.
 
 Design notes (in French) are in [docs/dev](docs/dev). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 

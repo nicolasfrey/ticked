@@ -153,6 +153,8 @@ class TrayIcon:
         self._attention = False
         self._tooltip = ("Ticked", "")
         self._bus: Gio.DBusConnection | None = None
+        # a Flatpak may not own this name: there the item registers by object path, the watcher takes our unique name
+        self._sandboxed = bool(os.environ.get("FLATPAK_ID"))
         self._name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
         self._registration = 0
         self._watch = 0
@@ -166,7 +168,8 @@ class TrayIcon:
             self._menu_registration = self._bus.register_object(
                 self.MENU_PATH, menu_info, self._on_menu_call, self._on_menu_get, None
             )
-            Gio.bus_own_name_on_connection(self._bus, self._name, Gio.BusNameOwnerFlags.NONE, None, None)
+            if not self._sandboxed:
+                Gio.bus_own_name_on_connection(self._bus, self._name, Gio.BusNameOwnerFlags.NONE, None, None)
             self._watch = Gio.bus_watch_name_on_connection(
                 self._bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self._watcher_appeared, None
             )
@@ -179,7 +182,7 @@ class TrayIcon:
             "/StatusNotifierWatcher",
             WATCHER,
             "RegisterStatusNotifierItem",
-            GLib.Variant("(s)", (self._name,)),
+            GLib.Variant("(s)", (self.PATH if self._sandboxed else self._name,)),
             None,
             Gio.DBusCallFlags.NONE,
             -1,

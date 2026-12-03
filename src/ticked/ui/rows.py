@@ -111,7 +111,8 @@ def badges_markup(parts: list[tuple[str, str | None]]) -> str:
     """Pango markup: the theme's accent colour for today, its error red for late."""
     style = Adw.StyleManager.get_default()
     colours = {
-        TODAY_TONE: _hex(style.get_accent_color_rgba()),
+        # the "standalone" variant is the one made for text on the window background (readable in dark too)
+        TODAY_TONE: _hex(Adw.AccentColor.to_standalone_rgba(style.get_accent_color(), style.get_dark())),
         LATE: "#ff938c" if style.get_dark() else "#c01c28",  # libadwaita's error colours
     }
     pieces = []

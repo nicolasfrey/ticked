@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shlex
 import sys
@@ -19,6 +20,7 @@ from . import sounds
 
 APP_ID = "io.github.nicolasfrey.Ticked"
 AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart" / f"{APP_ID}.desktop"
+log = logging.getLogger(__name__)
 SRC = Path(__file__).resolve().parents[2]
 
 
@@ -50,11 +52,50 @@ def desktop_entry(*extra: str) -> str:
     )
 
 
+def _sandboxed() -> bool:
+    return bool(os.environ.get("FLATPAK_ID"))
+
+
 def autostart_enabled() -> bool:
+    if _sandboxed():  # the portal cannot be asked; remember what was requested
+        return bool(settings.load().get("autostart", False))
     return AUTOSTART.exists()
 
 
+def _request_background(enabled: bool) -> None:
+    """Flatpak: only the Background portal may add Ticked to the session's autostart (the user may be asked)."""
+    options = {
+        "reason": GLib.Variant("s", _("Show reminders with the window closed")),
+        "autostart": GLib.Variant("b", enabled),
+        "commandline": GLib.Variant("as", ["ticked", "--background"]),
+        "dbus-activatable": GLib.Variant("b", False),
+    }
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call(
+            "org.freedesktop.portal.Desktop",
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Background",
+            "RequestBackground",
+            GLib.Variant("(sa{sv})", ("", options)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+            None,
+            None,
+        )
+    except GLib.Error as exc:
+        log.warning("background portal unavailable: %s", exc.message)
+
+
 def set_autostart(enabled: bool) -> None:
+    if _sandboxed():
+        _request_background(enabled)
+        prefs = settings.load()
+        prefs["autostart"] = enabled
+        settings.save(prefs)
+        return
     if enabled:
         AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
         AUTOSTART.write_text(desktop_entry("--background") + "X-GNOME-Autostart-enabled=true\n")
