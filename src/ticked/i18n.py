@@ -21,6 +21,7 @@ def _unquote(chunk: str) -> str:
 
 def parse_po(text: str) -> dict[str, str]:
     catalog: dict[str, str] = {}
+    msgctxt: list[str] | None = None
     msgid: list[str] | None = None
     msgstr: list[str] | None = None
     current: list[str] | None = None
@@ -28,13 +29,21 @@ def parse_po(text: str) -> dict[str, str]:
     def flush() -> None:
         if msgid is not None and msgstr is not None:
             key, value = "".join(msgid), "".join(msgstr)
+            if msgctxt is not None:
+                key = context_key("".join(msgctxt), key)
             if key and value:
                 catalog[key] = value
 
     for line in text.splitlines():
         line = line.strip()
-        if line.startswith("msgid "):
+        if line.startswith("msgctxt "):
             flush()
+            msgctxt, msgid, msgstr = [_unquote(line[8:])], None, None
+            current = msgctxt
+        elif line.startswith("msgid "):
+            if msgstr is not None:  # a new entry without msgctxt
+                flush()
+                msgctxt = None
             msgid, msgstr = [_unquote(line[6:])], None
             current = msgid
         elif line.startswith("msgstr "):
@@ -69,3 +78,12 @@ def setup(languages: list[str] | None = None) -> None:
 
 def _(message: str) -> str:
     return _CATALOG.get(message, message)
+
+
+def context_key(context: str, message: str) -> str:
+    return f"{context}\x04{message}"  # gettext's separator between msgctxt and msgid
+
+
+def C_(context: str, message: str) -> str:  # noqa: N802 — the usual gettext name for pgettext
+    """The same English word, translated differently by context (French: "Important" view, "Importante" task)."""
+    return _CATALOG.get(context_key(context, message), message)

@@ -411,7 +411,8 @@ msgstr "an(s)"
 msgid "“{title}” is now a task"
 msgstr "« {title} » est maintenant une tâche"
 
-msgid "Important (view)"
+msgctxt "view"
+msgid "Important"
 msgstr "Important"
 
 msgid "Keep reminders on screen"

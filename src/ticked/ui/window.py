@@ -10,7 +10,7 @@ from datetime import datetime
 from gi.repository import Adw, Gio, GLib, Gtk
 
 from .. import settings
-from ..i18n import _
+from ..i18n import C_, _
 from ..models import local_zone
 from ..sync import SyncReport
 from ..tasks import ALL, IMPORTANT, NEXT_7, NEXT_30, PLANNED, SEARCH, SMART_VIEWS, TODAY, TaskService
@@ -410,7 +410,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _view_titles() -> dict[str, str]:
         return {
             TODAY_ID: _("Today"),
-            IMPORTANT_ID: _("Important (view)"),
+            IMPORTANT_ID: C_("view", "Important"),
             NEXT_7: _("Next 7 days"),
             NEXT_30: _("Next 30 days"),
             PLANNED_ID: _("Planned"),
@@ -463,6 +463,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_list_selected(self, _box: Gtk.ListBox, row: SidebarRow | None) -> None:
         if row is None or self._refreshing or not isinstance(row, SidebarRow):
+            return
+        if row.item_id == self.current and not self.search.get_text():
+            # the same list again: GTK re-selects it when the rebuilt sidebar had the focus; keep the open task
+            self.split.set_show_content(True)
             return
         if self.search.get_text():
             self.search.set_text("")
