@@ -24,7 +24,7 @@ from ..models import local_zone
 from ..paths import default_paths
 from ..secretcache import SecretTokenCache
 from ..tasks import TODAY
-from .prefs import PreferencesDialog
+from .prefs import PreferencesDialog, apply_theme
 from .reminders import ReminderWatcher, Ringing, make_target, split_target
 from .sync_controller import SyncController
 from .tray import ICON_DIR, MenuItem, TrayIcon
@@ -96,6 +96,7 @@ class TickedApp(Adw.Application):
         Adw.Application.do_startup(self)
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(ICON_DIR)
         Gtk.Window.set_default_icon_name(APP_ID)
+        apply_theme(settings.load().get("theme", "system"))
         css = Gtk.CssProvider()
         css.load_from_string(".open-task { background-color: alpha(@accent_bg_color, 0.25); }")
         Gtk.StyleContext.add_provider_for_display(

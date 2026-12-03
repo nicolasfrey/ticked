@@ -581,3 +581,15 @@ msgstr "7 prochains jours"
 
 msgid "Next 30 days"
 msgstr "30 prochains jours"
+
+msgid "Style"
+msgstr "Style"
+
+msgid "Follow system"
+msgstr "Comme le système"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "Dark"
+msgstr "Sombre"

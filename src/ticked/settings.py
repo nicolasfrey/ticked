@@ -12,6 +12,7 @@ from .auth import config_dir
 
 DEFAULTS: dict[str, Any] = {
     "show_flagged_emails": False,
+    "theme": "system",  # "system", "light" or "dark"
     "times": {"morning": "09:00", "noon": "12:00", "afternoon": "14:00", "evening": "18:00"},
     "custom_presets": [],  # [{"label": "Pause café", "time": "10:30"}]
     "notifications": True,

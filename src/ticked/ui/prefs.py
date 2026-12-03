@@ -62,6 +62,15 @@ def set_autostart(enabled: bool) -> None:
 TIME_LABELS = {"morning": "Morning", "noon": "Noon", "afternoon": "Afternoon", "evening": "Evening"}
 
 
+THEMES = ("system", "light", "dark")
+
+
+def apply_theme(name: str) -> None:
+    """Follow the system, or force light or dark (libadwaita redraws every window at once)."""
+    schemes = {"light": Adw.ColorScheme.FORCE_LIGHT, "dark": Adw.ColorScheme.FORCE_DARK}
+    Adw.StyleManager.get_default().set_color_scheme(schemes.get(name, Adw.ColorScheme.DEFAULT))
+
+
 class PreferencesDialog(Adw.PreferencesDialog):
     def __init__(self, prefs: dict, on_changed: Callable[[], None]) -> None:
         super().__init__(title=_("Preferences"))
@@ -69,6 +78,17 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._on_changed = on_changed
         page = Adw.PreferencesPage(title=_("General"), icon_name="preferences-system-symbolic")
         self.add(page)
+
+        appearance = Adw.PreferencesGroup()
+        theme = Adw.ComboRow(
+            title=_("Style"),
+            model=Gtk.StringList.new([_("Follow system"), _("Light"), _("Dark")]),
+        )
+        current_theme = prefs.get("theme", "system")
+        theme.set_selected(THEMES.index(current_theme) if current_theme in THEMES else 0)
+        theme.connect("notify::selected", self._theme_chosen)
+        appearance.add(theme)
+        page.add(appearance)
 
         general = Adw.PreferencesGroup()
         autostart = Adw.SwitchRow(
@@ -214,6 +234,11 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._set("reminder_sound_name", sounds.CUSTOM)
         self._show_custom_file()
         sounds.play(sounds.CUSTOM, gfile.get_path())
+
+    def _theme_chosen(self, row: Adw.ComboRow, _pspec) -> None:
+        name = THEMES[row.get_selected()]
+        apply_theme(name)
+        self._set("theme", name)
 
     def _set(self, key: str, value) -> None:
         self.prefs[key] = value
