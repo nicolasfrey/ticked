@@ -1,9 +1,11 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from coche.when import due_presets, parse_quick_add, reminder_presets, this_weekend
+from ticked.when import due_presets, parse_quick_add, reminder_presets, this_weekend
 
 PARIS = ZoneInfo("Europe/Paris")
 WED = datetime(2026, 12, 2, 11, 20, tzinfo=PARIS)  # a Wednesday

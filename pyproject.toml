@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "coche"
+name = "ticked"
 version = "0.1.0.dev0"
 description = "A native Linux client for Microsoft To Do"
 readme = "README.md"
@@ -18,10 +18,10 @@ dependencies = [
 test = ["pytest>=8"]
 
 [project.scripts]
-coche-probe = "coche.probe:main"
+ticked-probe = "ticked.probe:main"
 
 [project.gui-scripts]
-coche = "coche.ui.app:main"
+ticked = "ticked.ui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

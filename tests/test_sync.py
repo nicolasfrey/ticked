@@ -1,12 +1,14 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from coche.graph import GraphError
-from coche.models import format_graph_datetime
-from coche.store import Store, is_local
-from coche.sync import SyncEngine
+from ticked.graph import GraphError
+from ticked.models import format_graph_datetime
+from ticked.store import Store, is_local
+from ticked.sync import SyncEngine
 
 from fake_server import FakeTodoServer
 

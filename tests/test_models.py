@@ -1,9 +1,11 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from coche.models import Task, format_graph_datetime, local_due_date, new_task_payload, parse_graph_datetime
+from ticked.models import Task, format_graph_datetime, local_due_date, new_task_payload, parse_graph_datetime
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -92,7 +94,7 @@ def test_local_due_date_summer_time():
 
 from datetime import date
 
-from coche.models import due_payload, make_recurrence, recurrence_kind, reminder_payload
+from ticked.models import due_payload, make_recurrence, recurrence_kind, reminder_payload
 
 
 @pytest.mark.parametrize("kind", ["daily", "weekly", "monthly", "yearly"])
@@ -136,7 +138,7 @@ def test_reminder_payload():
     assert reminder_payload(None) == {"isReminderOn": False, "reminderDateTime": None}
 
 
-from coche.models import describe_recurrence, make_custom_recurrence
+from ticked.models import describe_recurrence, make_custom_recurrence
 
 
 def test_weekdays_round_trip():
@@ -154,3 +156,17 @@ def test_custom_recurrence():
     assert describe_recurrence(make_custom_recurrence(3, "day", date(2026, 12, 3))) == (3, "day", [])
     assert make_custom_recurrence(1, "month", date(2026, 12, 3))["pattern"]["dayOfMonth"] == 3
     assert describe_recurrence({"pattern": {"type": "relativeMonthly"}}) is None
+
+
+def test_old_coche_dirs_are_taken_over(tmp_path, monkeypatch):
+    from ticked import auth
+
+    (tmp_path / "share" / "coche").mkdir(parents=True)
+    (tmp_path / "share" / "coche" / "coche.db").write_text("db")
+    (tmp_path / "share" / "coche" / "token_cache.json").write_text("{}")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    data = auth.data_dir()
+    assert data == tmp_path / "share" / "ticked"
+    assert (data / "ticked.db").read_text() == "db" and (data / "token_cache.json").exists()
+    assert not (tmp_path / "share" / "coche").exists()
+    assert auth.data_dir() == data  # idempotent

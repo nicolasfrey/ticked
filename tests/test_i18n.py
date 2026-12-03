@@ -1,7 +1,9 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 import re
 from pathlib import Path
 
-from coche import i18n
+from ticked import i18n
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -9,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_every_ui_string_has_a_french_translation():
     catalog = i18n.parse_po((ROOT / "po" / "fr.po").read_text(encoding="utf-8"))
     used = set()
-    for path in (ROOT / "src" / "coche" / "ui").glob("*.py"):
+    for path in (ROOT / "src" / "ticked" / "ui").glob("*.py"):
         used |= {eval(f'"{m}"') for m in re.findall(r'_\("((?:[^"\\]|\\.)*)"\)', path.read_text())}
     used |= {"Morning", "Noon", "Afternoon", "Evening"}  # translated through a variable in prefs.py
     missing = sorted(used - set(catalog))

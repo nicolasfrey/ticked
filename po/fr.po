@@ -1,16 +1,16 @@
-# French translation of Coche.
-# This file is distributed under the same license as the Coche package (GPL-3.0-or-later).
+# French translation of Ticked.
+# This file is distributed under the same license as the Ticked package (GPL-3.0-or-later).
 msgid ""
 msgstr ""
-"Project-Id-Version: coche\n"
+"Project-Id-Version: ticked\n"
 "Language: fr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "About Coche"
-msgstr "À propos de Coche"
+msgid "About Ticked"
+msgstr "À propos de Ticked"
 
 msgid "Add a step"
 msgstr "Ajouter une étape"
@@ -246,8 +246,8 @@ msgstr "Après-midi"
 msgid "At noon"
 msgstr "Ce midi"
 
-msgid "Coche — {count} reminder(s)"
-msgstr "Coche — {count} rappel(s)"
+msgid "Ticked — {count} reminder(s)"
+msgstr "Ticked — {count} rappel(s)"
 
 msgid "Evening"
 msgstr "Soir"
@@ -426,11 +426,11 @@ msgstr "Jouer un son"
 msgid "Reminders"
 msgstr "Rappels"
 
-msgid "Open Coche"
-msgstr "Ouvrir Coche"
+msgid "Open Ticked"
+msgstr "Ouvrir Ticked"
 
-msgid "Quit Coche"
-msgstr "Quitter Coche"
+msgid "Quit Ticked"
+msgstr "Quitter Ticked"
 
 msgid "{count} more…"
 msgstr "{count} de plus…"
@@ -450,8 +450,8 @@ msgstr "Nombre de tâches affichées au maximum"
 msgid "Show reminders that rang in the menu"
 msgstr "Afficher les rappels en cours dans le menu"
 
-msgid "Per section; beyond, “N more…” opens Coche"
-msgstr "Par section ; au-delà, « N de plus… » ouvre Coche"
+msgid "Per section; beyond, “N more…” opens Ticked"
+msgstr "Par section ; au-delà, « N de plus… » ouvre Ticked"
 
 msgid "Click to rename"
 msgstr "Cliquer pour renommer"
@@ -459,8 +459,8 @@ msgstr "Cliquer pour renommer"
 msgid "Synchronisation"
 msgstr "Synchronisation"
 
-msgid "Also right after each change in Coche, and each time you come back to its window"
-msgstr "Aussi juste après chaque modification dans Coche, et à chaque retour sur sa fenêtre"
+msgid "Also right after each change in Ticked, and each time you come back to its window"
+msgstr "Aussi juste après chaque modification dans Ticked, et à chaque retour sur sa fenêtre"
 
 msgid "Window open: every (seconds)"
 msgstr "Fenêtre ouverte : toutes les (secondes)"

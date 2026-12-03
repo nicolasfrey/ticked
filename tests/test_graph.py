@@ -1,9 +1,11 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 import json
 
 import httpx
 import pytest
 
-from coche.graph import GraphClient, GraphError
+from ticked.graph import GraphClient, GraphError
 
 
 class FakeGraph:

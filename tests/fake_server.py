@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """In-memory stand-in for the To Do part of Graph, behaving as observed on a real account (02/12/2026):
 delta items carry their steps, a step change bumps its task, a stale delta token answers 400."""
 
@@ -8,8 +10,8 @@ from typing import Any
 
 import httpx
 
-from coche.graph import DeltaPage, GraphError
-from coche.models import TodoList
+from ticked.graph import DeltaPage, GraphError
+from ticked.models import TodoList
 
 
 class FakeTodoServer:
