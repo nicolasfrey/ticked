@@ -105,6 +105,14 @@ class Store:
     def close(self) -> None:
         self._db.close()
 
+    def reset(self) -> None:
+        """Forget everything (sign-out): tasks, lists, pending changes, notified reminders."""
+        with self.transaction() as db:
+            for table in ("outbox", "notified", "tasks", "lists"):
+                db.execute(f"DELETE FROM {table}")
+        with self._lock:
+            self._db.execute("VACUUM")  # really drop the old pages from the file
+
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
         """Re-entrant: nested calls join the outer transaction."""

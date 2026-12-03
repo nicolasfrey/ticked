@@ -17,6 +17,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 import threading
 
 from ..auth import cache_dir
+from ..files import attachment_path, write_private
 from ..graph import GraphError
 from ..models import (
     REPEAT_KINDS,
@@ -522,11 +523,10 @@ class TaskDetail(Gtk.Box):
         where = self._where()
         if not where:
             return
-        target = cache_dir() / "files" / item["id"][-16:] / item["name"]
+        target = attachment_path(cache_dir() / "files", item["id"], item.get("name", ""))
 
         def work():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(self.engine.client.download_attachment(*where, item["id"]))
+            write_private(target, self.engine.client.download_attachment(*where, item["id"]))
             return target
 
         def done(path) -> None:

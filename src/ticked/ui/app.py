@@ -17,7 +17,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import __version__, i18n, settings  # noqa: E402
-from ..auth import Auth, AuthError, data_dir, load_authority, load_client_id  # noqa: E402
+from ..auth import Auth, AuthError, cache_dir, data_dir, load_authority, load_client_id  # noqa: E402
 from ..graph import GraphClient  # noqa: E402
 from ..i18n import _  # noqa: E402
 from ..models import local_zone, reminder_payload  # noqa: E402
@@ -239,9 +239,27 @@ class TickedApp(Adw.Application):
         self.sync.sync_now()
 
     def _action_sign_out(self, *_args) -> None:
+        pending = len(self.store.pending())
+        body = _("Your tasks stay in your Microsoft account; the copy on this computer is erased.")
+        if pending:
+            body += "\n" + _("{count} change(s) not sent yet will be lost.").format(count=pending)
+        dialog = Adw.AlertDialog(heading=_("Sign out?"), body=body)
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("sign-out", _("Sign out"))
+        dialog.set_response_appearance("sign-out", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.connect("response", lambda _d, response: self._sign_out() if response == "sign-out" else None)
+        dialog.present(self.window)
+
+    def _sign_out(self) -> None:
+        """Sign-out forgets the account entirely: token, local copy of the tasks, pending changes, cached files."""
+        import shutil
+
         self.sync.stop()
         self.reminders.stop()
         self.auth.sign_out()
+        self.store.reset()
+        self.engine.renamed.clear()
+        shutil.rmtree(cache_dir() / "files", ignore_errors=True)
         self.window.show_sign_in()
 
     def _action_preferences(self, *_args) -> None:
@@ -263,25 +281,29 @@ class TickedApp(Adw.Application):
         about.present(self.window)
 
 
-def _guard_criticals() -> None:
-    """A GTK critical once looped endlessly (6.7 GB of log, 02/12/2026, not reproduced): log the Python stack of the
-    first one, and stop the app after 1000 rather than fill the disk."""
+def _guard_criticals(limit: int = 1000, window_s: float = 60.0) -> None:
+    """A GTK critical once looped endlessly (6.7 GB of log, not reproduced): log the Python stack of the first one,
+    and stop only on a real storm (``limit`` criticals within ``window_s`` seconds) rather than fill the disk.
+    Warnings are not counted: the app runs for days next to the clock."""
+    import collections
     import os
+    import time
     import traceback
 
-    state = {"count": 0}
+    recent: collections.deque[float] = collections.deque(maxlen=limit)
+    state = {"first": True}
 
-    def handler(domain, level, message, _data=None):
-        state["count"] += 1
-        if state["count"] == 1:
+    def handler(domain, _level, message, _data=None):
+        if state["first"]:
+            state["first"] = False
             log.error("first GTK critical: %s: %s\n%s", domain, message, "".join(traceback.format_stack()))
-        elif state["count"] == 1000:
-            log.error("1000 GTK criticals: stopping Ticked")
+        recent.append(time.monotonic())
+        if len(recent) == limit and recent[-1] - recent[0] < window_s:
+            log.error("%d GTK criticals in under %.0f s: stopping Ticked", limit, window_s)
             os._exit(3)
 
     for domain in ("Gtk", "Adw", "GLib-GObject", None):
-        GLib.log_set_handler(domain, GLib.LogLevelFlags.LEVEL_CRITICAL | GLib.LogLevelFlags.LEVEL_WARNING, handler,
-                             None)
+        GLib.log_set_handler(domain, GLib.LogLevelFlags.LEVEL_CRITICAL, handler, None)
 
 
 def main() -> int:

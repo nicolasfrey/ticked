@@ -503,7 +503,8 @@ class MainWindow(Adw.ApplicationWindow):
             try:
                 result = work()
             except Exception as exc:  # network or Graph refusal
-                GLib.idle_add(lambda: (self.toast(f"{failure} : {exc}"), False)[1])
+                message = f"{failure} : {exc}"  # `exc` is unbound once the except block ends
+                GLib.idle_add(lambda: (self.toast(message), False)[1])
                 return
             GLib.idle_add(lambda: (done(result), self.refresh(), False)[2])
 

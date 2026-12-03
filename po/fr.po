@@ -518,3 +518,12 @@ msgstr "Choisir un son"
 
 msgid "Sounds"
 msgstr "Sons"
+
+msgid "Your tasks stay in your Microsoft account; the copy on this computer is erased."
+msgstr "Vos tâches restent dans votre compte Microsoft ; la copie sur cet ordinateur est effacée."
+
+msgid "{count} change(s) not sent yet will be lost."
+msgstr "{count} modification(s) pas encore envoyée(s) seront perdues."
+
+msgid "Sign out?"
+msgstr "Se déconnecter ?"

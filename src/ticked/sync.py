@@ -131,7 +131,8 @@ class SyncEngine:
             self.store.enqueue("update_step", list_id, task_id, patch, step_id=step_id)
 
     def _list_of(self, task_id: str) -> str:
-        list_id = self.store.task_list_id(task_id)
+        with self.store.transaction():  # wait for a rename in progress, then read
+            list_id = self.store.task_list_id(self._current(task_id))
         if list_id is None:
             raise KeyError(f"unknown task {task_id}")
         return list_id
@@ -230,7 +231,7 @@ class SyncEngine:
             else:  # later local edits are still queued: keep the local view, with the server ids
                 kept = {**local, "id": server["id"]}
             self.store.rename_task(entry.task_id, kept, entry.list_id)
-        self.renamed[entry.task_id] = server["id"]
+            self.renamed[entry.task_id] = server["id"]  # inside the lock: the UI never sees a half-renamed task
 
     def _adopt_step(self, entry: OutboxEntry, server_step_id: str) -> None:
         raw = self.store.raw_task(entry.task_id) or {}
@@ -240,7 +241,7 @@ class SyncEngine:
         with self.store.transaction():
             self.store.put_task(entry.list_id, raw)
             self.store.rename_step(entry.step_id, server_step_id)
-        self.renamed[entry.step_id] = server_step_id
+            self.renamed[entry.step_id] = server_step_id
 
     def pull(self, report: SyncReport) -> None:
         remote_lists = self.client.lists()

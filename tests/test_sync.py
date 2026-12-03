@@ -262,3 +262,49 @@ def test_step_edits_with_a_stale_local_id_follow_the_server_id(env):
     engine.sync()
     assert server.tasks_[list_id][task_id]["checklistItems"] == []
     assert store.task(task_id).steps == []
+
+
+def test_store_reset_forgets_everything(env):
+    server, store, engine, list_id = env
+    server.seed_task(list_id, title="t")
+    engine.sync()
+    engine.add_task(list_id, {"title": "pending"})
+    store.reset()
+    assert store.lists() == [] and store.pending() == [] and store.tasks(list_id, include_done=True) == []
+
+
+def test_sign_out_sticks_and_legacy_token_file_is_removed(tmp_path):
+    from ticked.secretcache import SecretTokenCache
+
+    class Fake:
+        value = None
+
+        def lookup(self):
+            return self.value
+
+        def store(self, data):
+            self.value = data
+
+        def clear(self):
+            self.value = None
+
+    legacy = tmp_path / "token_cache.json"
+    legacy.write_text("TOKENS")
+    backend = Fake()
+    cache = SecretTokenCache(legacy, backend)
+    assert cache.load() == "TOKENS" and backend.value == "TOKENS"
+    assert not legacy.exists()  # imported once, no refresh token left in clear on disk
+    cache.clear()
+    assert SecretTokenCache(legacy, backend).load() is None  # signing out sticks
+
+
+def test_rename_is_visible_atomically(env):
+    server, store, engine, list_id = env
+    engine.sync()
+    local_id = engine.add_task(list_id, {"title": "x"})
+    engine.sync()
+    # the UI may still hold the local id: every entry point follows the rename
+    engine.update_task(local_id, {"title": "y"})
+    engine.complete_task(local_id)
+    engine.sync()
+    assert next(iter(server.tasks_[list_id].values()))["status"] == "completed"
