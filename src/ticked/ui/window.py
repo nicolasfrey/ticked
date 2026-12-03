@@ -97,7 +97,8 @@ class MainWindow(Adw.ApplicationWindow):
         # the spinner takes the refresh button's place: the icons beside it never move
         self.sync_state = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.sync_state.add_named(refresh, "idle")
-        self.sync_state.add_named(Adw.Spinner(), "syncing")
+        spinner = Adw.Spinner(width_request=16, height_request=16, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.sync_state.add_named(spinner, "syncing")  # an icon's size, not the button's
         for widget in (self.sync_state, self.offline_icon, self.failed_button):
             content_header.pack_end(widget)
 
