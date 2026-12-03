@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable
 from datetime import datetime
 
@@ -16,6 +15,7 @@ from ..models import local_zone
 from ..sync import SyncReport
 from ..tasks import ALL, IMPORTANT, PLANNED, SEARCH, SMART_VIEWS, TODAY, TaskService
 from ..when import parse_quick_add
+from .background import describe_error, run_in_background
 from .detail import TaskDetail
 from .rows import SidebarRow, TaskRow, describe_day
 
@@ -512,17 +512,11 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _online(self, work: Callable[[], object], done: Callable[[object], None], failure: str) -> None:
         """List changes need the server at once: run them off the UI thread."""
-
-        def worker() -> None:
-            try:
-                result = work()
-            except Exception as exc:  # network or Graph refusal
-                message = f"{failure} : {exc}"  # `exc` is unbound once the except block ends
-                GLib.idle_add(lambda: (self.toast(message), False)[1])
-                return
-            GLib.idle_add(lambda: (done(result), self.refresh(), False)[2])
-
-        threading.Thread(target=worker, daemon=True).start()
+        run_in_background(
+            work,
+            lambda result: (done(result), self.refresh()),
+            lambda exc: self.toast(f"{failure} : {describe_error(exc)}"),
+        )
 
     def _create_list(self, name: str) -> None:
         def done(todo_list) -> None:

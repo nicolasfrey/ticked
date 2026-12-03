@@ -219,9 +219,6 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.prefs[key] = value
         settings.save(self.prefs)
         self._on_changed()
-        app = Gio.Application.get_default()
-        if app is not None and hasattr(app, "tray"):
-            app.tray.menu_changed()
 
     def _apply_time(self, row: Adw.EntryRow, key: str) -> None:
         parsed = parse_hhmm(row.get_text(), "")
