@@ -16,6 +16,8 @@ DEFAULTS: dict[str, Any] = {
     "notifications": True,
     "sticky_reminders": False,  # True = urgent banner that stays; False = normal, kept in GNOME's notification list
     "reminder_sound": True,
+    "reminder_sound_name": "message-new-instant",  # see ui/sounds.py; "custom" = reminder_sound_file
+    "reminder_sound_file": "",
     "sync_open_seconds": 30,  # periodic sync while the window is shown (plus one on each return to it)
     "sync_closed_minutes": 2,  # while only the tray icon is there
     "tray_show_reminders": True,  # reminders that rang, at the top of the icon's menu

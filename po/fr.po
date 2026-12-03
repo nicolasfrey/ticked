@@ -482,3 +482,39 @@ msgstr "Demain après-midi"
 
 msgid "Tomorrow evening"
 msgstr "Demain soir"
+
+msgid "Soft notification"
+msgstr "Notification douce"
+
+msgid "Chime"
+msgstr "Carillon"
+
+msgid "Message"
+msgstr "Message"
+
+msgid "Bell"
+msgstr "Cloche"
+
+msgid "Attention"
+msgstr "Attention"
+
+msgid "Ringtone"
+msgstr "Sonnerie"
+
+msgid "Alarm clock"
+msgstr "Réveil"
+
+msgid "My own file…"
+msgstr "Mon propre fichier…"
+
+msgid "Sound"
+msgstr "Son"
+
+msgid "Listen"
+msgstr "Écouter"
+
+msgid "Choose a sound"
+msgstr "Choisir un son"
+
+msgid "Sounds"
+msgstr "Sons"

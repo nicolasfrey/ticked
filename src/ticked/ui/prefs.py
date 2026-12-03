@@ -9,11 +9,12 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
 from .. import settings
 from ..i18n import _
 from ..when import DEFAULT_TIMES, parse_hhmm
+from . import sounds
 
 APP_ID = "io.github.nicolasfrey.Ticked"
 AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart" / f"{APP_ID}.desktop"
@@ -84,6 +85,21 @@ class PreferencesDialog(Adw.PreferencesDialog):
         sound = Adw.SwitchRow(title=_("Play a sound"), active=prefs.get("reminder_sound", True))
         sound.connect("notify::active", lambda row, _p: self._set("reminder_sound", row.get_active()))
         general.add(sound)
+        self._sound_ids = [key for key, _label in sounds.sound_choices()]
+        self._sound_row = Adw.ComboRow(title=_("Sound"),
+                                       model=Gtk.StringList.new([label for _k, label in sounds.sound_choices()]))
+        current = prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND)
+        self._sound_row.set_selected(self._sound_ids.index(current) if current in self._sound_ids else 0)
+        self._show_custom_file()
+        listen = Gtk.Button(icon_name="media-playback-start-symbolic", valign=Gtk.Align.CENTER,
+                            tooltip_text=_("Listen"))
+        listen.add_css_class("flat")
+        listen.connect("clicked", lambda _b: sounds.play(self.prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND),
+                                                         self.prefs.get("reminder_sound_file", "")))
+        self._sound_row.add_suffix(listen)
+        self._sound_row.connect("notify::selected", self._sound_chosen)
+        sound.bind_property("active", self._sound_row, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+        general.add(self._sound_row)
         flagged = Adw.SwitchRow(title=_("Show flagged emails list"),
                                 subtitle=_("Outlook's special list of flagged emails"),
                                 active=prefs.get("show_flagged_emails", False))
@@ -144,6 +160,41 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._add_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._add_box.append(add)
         self._fill_custom()
+
+    def _show_custom_file(self) -> None:
+        custom = self.prefs.get("reminder_sound_file", "")
+        is_custom = self.prefs.get("reminder_sound_name") == sounds.CUSTOM
+        self._sound_row.set_subtitle(Path(custom).name if is_custom and custom else "")
+
+    def _sound_chosen(self, row: Adw.ComboRow, _pspec) -> None:
+        key = self._sound_ids[row.get_selected()]
+        if key != sounds.CUSTOM:
+            self._set("reminder_sound_name", key)
+            self._show_custom_file()
+            sounds.play(key)
+            return
+        dialog = Gtk.FileDialog(title=_("Choose a sound"))
+        audio = Gtk.FileFilter()
+        audio.set_name(_("Sounds"))
+        audio.add_mime_type("audio/*")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(audio)
+        dialog.set_filters(filters)
+        dialog.open(self.get_root(), None, self._sound_file_picked)
+
+    def _sound_file_picked(self, dialog: Gtk.FileDialog, result) -> None:
+        try:
+            gfile = dialog.open_finish(result)
+        except GLib.Error:
+            gfile = None
+        if gfile is None or not gfile.get_path():  # cancelled: back to the previous choice
+            previous = self.prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND)
+            self._sound_row.set_selected(self._sound_ids.index(previous) if previous in self._sound_ids else 0)
+            return
+        self.prefs["reminder_sound_file"] = gfile.get_path()
+        self._set("reminder_sound_name", sounds.CUSTOM)
+        self._show_custom_file()
+        sounds.play(sounds.CUSTOM, gfile.get_path())
 
     def _set(self, key: str, value) -> None:
         self.prefs[key] = value

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from gi.repository import Gio, GLib, Gtk
 
 from .. import settings
+from . import sounds
 from ..i18n import _
 from ..store import Store
 
@@ -81,18 +82,10 @@ class ReminderWatcher:
         notification.add_button(_("In 1 hour"), action("app.snooze-hour-task"))
         self.app.send_notification(f"reminder-{task.id}", notification)
 
-    _player = None
-
-    def _ring(self) -> None:
-        """Freedesktop alarm sound through GTK's own media backend (no extra library)."""
-        sound = Gio.File.new_for_path("/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga")
-        if not sound.query_exists(None):
-            return
-        try:
-            ReminderWatcher._player = Gtk.MediaFile.new_for_file(sound)  # keep a reference while it plays
-            ReminderWatcher._player.play()
-        except GLib.Error:
-            pass
+    @staticmethod
+    def _ring() -> None:
+        prefs = settings.load()
+        sounds.play(prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND), prefs.get("reminder_sound_file", ""))
 
     def withdraw(self, task_id: str) -> None:
         self.app.withdraw_notification(f"reminder-{task_id}")
