@@ -24,9 +24,9 @@ TODAY_ID, IMPORTANT_ID, PLANNED_ID, ALL_ID, SEARCH_ID = TODAY, IMPORTANT, PLANNE
 
 
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, app: Adw.Application, tasks: TaskService, on_edit, on_sync_now, on_sign_in) -> None:
+    def __init__(self, app: Adw.Application, on_edit, on_sync_now, on_sign_in) -> None:
         super().__init__(application=app, title="Ticked", default_width=1150, default_height=720)
-        self.tasks = tasks
+        self.tasks: TaskService | None = None  # the account shown; set by show_account()
         self.zone = local_zone()
         self.prefs = settings.load()
         self._on_edit = on_edit
@@ -63,6 +63,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.sidebar_list.connect("row-selected", self._on_list_selected)
         self.sidebar_list.set_header_func(self._sidebar_header)
         sidebar_header = Adw.HeaderBar()
+        # which account is shown, and the others: one account at a time
+        self.account_button = Gtk.MenuButton(always_show_arrow=True, tooltip_text=_("Accounts"))
+        self.account_button.add_css_class("flat")
+        sidebar_header.set_title_widget(self.account_button)
         new_list = Gtk.Button(icon_name="list-add-symbolic", tooltip_text=_("New list"))
         new_list.connect("clicked", lambda _b: self._ask_name(_("New list"), "", _("Create"), self._create_list))
         sidebar_header.pack_start(new_list)
@@ -133,7 +137,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         # --- detail, as an overlay sidebar on the end side
         self.detail = TaskDetail(
-            tasks, self.zone, self._changed, self._close_detail, self.toast_undo, lambda: self.prefs
+            None, self.zone, self._changed, self._close_detail, self.toast_undo, lambda: self.prefs
         )
         self.detail_split = Adw.OverlaySplitView(
             sidebar_position=Gtk.PackType.END, show_sidebar=False, min_sidebar_width=360, max_sidebar_width=460
@@ -202,6 +206,20 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack.set_visible_child_name("main")
         self.refresh()
 
+    def show_account(self, tasks: TaskService, username: str, accounts_menu: Gio.MenuModel) -> None:
+        """Show one account: its lists and tasks; the selector lists the others."""
+        switched = tasks is not self.tasks
+        self.tasks = tasks
+        self.detail.tasks = tasks
+        label = Gtk.Label(label=username, ellipsize=3, max_width_chars=22)
+        label.add_css_class("heading")
+        self.account_button.set_child(label)
+        self.account_button.set_menu_model(accounts_menu)
+        if switched:
+            self.current = TODAY_ID
+            self._close_detail()
+        self.show_main()
+
     def toast(self, text: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
 
@@ -250,6 +268,8 @@ class MainWindow(Adw.ApplicationWindow):
         return self.tasks.lists(include_flagged=show_flagged)
 
     def refresh(self) -> None:
+        if self.tasks is None:
+            return
         self.detail.follow()
         self._refreshing = True
         try:

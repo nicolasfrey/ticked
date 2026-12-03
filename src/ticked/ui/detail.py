@@ -211,7 +211,7 @@ class WhenRow(Adw.ActionRow):
 class TaskDetail(Gtk.Box):
     def __init__(
         self,
-        tasks: TaskService,
+        tasks: TaskService | None,
         zone: ZoneInfo,
         on_changed: Callable[[], None],
         on_close: Callable[[], None],

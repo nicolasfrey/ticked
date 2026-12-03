@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from functools import lru_cache
@@ -11,6 +12,12 @@ from pathlib import Path
 
 APP_DIR = "ticked"
 OLD_APP_DIR = "coche"  # the app was called Coche until 03/12/2026
+
+
+@dataclass(frozen=True)
+class AccountPaths:
+    database: Path
+    files_cache: Path
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,18 @@ class AppPaths:
     @property
     def files_cache(self) -> Path:
         return self.cache / "files"
+
+    @property
+    def accounts_index(self) -> Path:
+        return self.config / "accounts.json"
+
+    def account(self, key: str) -> AccountPaths:
+        """Each account has its own database and file cache, in a folder named after a hash of its key."""
+        folder = hashlib.sha256(key.encode()).hexdigest()[:16]
+        return AccountPaths(
+            database=self.data / "accounts" / folder / "ticked.db",
+            files_cache=self.cache / "accounts" / folder / "files",
+        )
 
     def migrate_from_old_name(self) -> None:
         """Take over ``…/coche`` once (renamed dirs, ``coche.db`` → ``ticked.db``). Call at start-up only."""

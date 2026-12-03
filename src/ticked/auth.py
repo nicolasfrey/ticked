@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -45,6 +46,12 @@ class FileTokenCache:
 
     def clear(self) -> None:
         self.path.unlink(missing_ok=True)
+
+
+@dataclass(frozen=True)
+class SignedInAccount:
+    key: str  # MSAL home_account_id: stable, unique across personal and work accounts
+    username: str
 
 
 class NotSignedIn(Exception):
@@ -119,16 +126,31 @@ class Auth:
             raise AuthError(detail)
         return result
 
-    def account_name(self) -> str | None:
-        accounts = self._app.get_accounts()
-        return accounts[0].get("username") if accounts else None
+    # --- accounts (several Microsoft accounts share one MSAL cache) -----------------------------------
 
-    def token(self, force_refresh: bool = False) -> str:
+    def accounts(self) -> list[SignedInAccount]:
+        return [
+            SignedInAccount(key=item["home_account_id"], username=item.get("username", ""))
+            for item in self._app.get_accounts()
+        ]
+
+    def account_name(self) -> str | None:
+        accounts = self.accounts()
+        return accounts[0].username if accounts else None
+
+    def _account(self, key: str | None) -> dict:
         accounts = self._app.get_accounts()
+        if key is not None:
+            accounts = [item for item in accounts if item["home_account_id"] == key]
         if not accounts:
             raise NotSignedIn("not signed in")
+        return accounts[0]
+
+    def token(self, force_refresh: bool = False, account_key: str | None = None) -> str:
+        """Access token of ``account_key`` (the only/first account when None)."""
+        account = self._account(account_key)
         try:
-            result = self._app.acquire_token_silent(SCOPES, account=accounts[0], force_refresh=force_refresh)
+            result = self._app.acquire_token_silent(SCOPES, account=account, force_refresh=force_refresh)
         except Exception as exc:  # MSAL talks through `requests`: a network failure is "offline", not a bug
             if type(exc).__module__.startswith(("requests", "urllib3")):
                 raise ProviderOffline(str(exc)) from exc
@@ -139,7 +161,17 @@ class Auth:
         self._save()
         return result["access_token"]
 
-    def sign_in_device_code(self, show: Callable[[str], None]) -> str:
+    def token_source(self, account_key: str) -> Callable[[bool], str]:
+        """What a provider needs: ``force_refresh -> access token`` for one account."""
+        return lambda force_refresh: self.token(force_refresh, account_key)
+
+    @staticmethod
+    def _signed_in(result: dict) -> SignedInAccount:
+        claims = result.get("id_token_claims", {})
+        key = f"{claims.get('oid', '')}.{claims.get('tid', '')}"
+        return SignedInAccount(key=key, username=claims.get("preferred_username", ""))
+
+    def sign_in_device_code(self, show: Callable[[str], None]) -> SignedInAccount:
         """Device-code flow: works in a terminal or a container, no local redirect needed."""
         flow = self._app.initiate_device_flow(scopes=SCOPES)
         if "user_code" not in flow:
@@ -147,15 +179,29 @@ class Auth:
         show(flow["message"])
         result = self._check(self._app.acquire_token_by_device_flow(flow))
         self._save()
-        return result.get("id_token_claims", {}).get("preferred_username", "")
+        return self._resolve(result)
 
-    def sign_in_browser(self) -> str:
+    def sign_in_browser(self) -> SignedInAccount:
         """Authorization code + PKCE through the system browser and a loopback redirect (desktop app)."""
         result = self._check(self._app.acquire_token_interactive(SCOPES, prompt="select_account"))
         self._save()
-        return result.get("id_token_claims", {}).get("preferred_username", "")
+        return self._resolve(result)
 
-    def sign_out(self) -> None:
+    def _resolve(self, result: dict) -> SignedInAccount:
+        """The cached account matching a fresh sign-in (its home_account_id is the stable key)."""
+        guess = self._signed_in(result)
+        for account in self.accounts():
+            if account.key == guess.key or account.username == guess.username:
+                return account
+        return guess
+
+    def sign_out(self, account_key: str | None = None) -> None:
+        """Forget one account (or all); the keyring entry goes when no account is left."""
         for account in self._app.get_accounts():
-            self._app.remove_account(account)
-        self._backend.clear()
+            if account_key is None or account["home_account_id"] == account_key:
+                self._app.remove_account(account)
+        self._cache.has_state_changed = True
+        if self._app.get_accounts():
+            self._save()
+        else:
+            self._backend.clear()

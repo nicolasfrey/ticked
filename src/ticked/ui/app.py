@@ -16,27 +16,27 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .. import __version__, i18n, settings  # noqa: E402
-from ..auth import Auth, AuthError, load_authority, load_client_id  # noqa: E402
-from ..graph import GraphClient  # noqa: E402
-from ..i18n import _  # noqa: E402
-from ..models import local_zone  # noqa: E402
-from ..paths import default_paths  # noqa: E402
-from ..secretcache import SecretTokenCache  # noqa: E402
-from ..store import Store  # noqa: E402
-from ..sync import SyncEngine  # noqa: E402
-from ..tasks import TODAY, TaskService  # noqa: E402
-from .prefs import PreferencesDialog  # noqa: E402
-from .reminders import ReminderWatcher  # noqa: E402
-from .sync_controller import SyncController  # noqa: E402
-from .tray import ICON_DIR, MenuItem, TrayIcon  # noqa: E402
-from .window import MainWindow  # noqa: E402
+from .. import __version__, i18n, settings
+from ..accounts import AccountIndex, AccountRegistry, AccountSession, adopt_single_account, default_session_factory
+from ..auth import Auth, SignedInAccount, load_authority, load_client_id
+from ..i18n import _
+from ..models import local_zone
+from ..paths import default_paths
+from ..secretcache import SecretTokenCache
+from ..tasks import TODAY
+from .prefs import PreferencesDialog
+from .reminders import ReminderWatcher, Ringing, make_target, split_target
+from .sync_controller import SyncController
+from .tray import ICON_DIR, MenuItem, TrayIcon
+from .window import MainWindow
 
 APP_ID = "io.github.nicolasfrey.Ticked"
 log = logging.getLogger(__name__)
 
 
 class TickedApp(Adw.Application):
+    """Composition root: one shared sign-in cache, one session (cache + sync) per account, one window."""
+
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.add_main_option(
@@ -50,21 +50,21 @@ class TickedApp(Adw.Application):
         self.window: MainWindow | None = None
         self.zone = local_zone()
         self._background = False
-        self._held = False
-        self.auth = Auth(load_client_id(), SecretTokenCache(default_paths().legacy_token_file), load_authority())
-        self.store = Store(default_paths().database)
-        self.client = GraphClient(lambda force: self.auth.token(force))
-        self.engine = SyncEngine(self.store, self.client)
-        self.tasks = TaskService(self.engine, self.store, self.client, default_paths().files_cache, self.zone)
-        self.sync = SyncController(self.engine, self._sync_started, self._sync_finished, self._signed_out)
-        self.reminders = ReminderWatcher(
-            self, self.store, self.zone, lambda: settings.load().get("notifications", True), self._reminder_state
-        )
+        self.paths = default_paths()
+        self.auth = Auth(load_client_id(), SecretTokenCache(self.paths.legacy_token_file), load_authority())
+        index = AccountIndex.load(self.paths.accounts_index)
+        adopt_single_account(self.paths, index, self.auth.accounts())
+        self.accounts = AccountRegistry(index, default_session_factory(self.paths, self.auth.token_source, self.zone))
+        self.syncs: dict[str, SyncController] = {}
+        self.reminders = ReminderWatcher(self, lambda: list(self.accounts), self.zone, self._reminder_state)
         self.tray = TrayIcon(self.show_window, self._tray_menu)
+        self._install_actions()
 
+    def _install_actions(self) -> None:
         for name, handler in (
-            ("sync", self._action_sync),
+            ("sync", lambda *_a: self._sync_current()),
             ("sign-out", self._action_sign_out),
+            ("add-account", lambda *_a: self._sign_in()),
             ("about", self._action_about),
             ("preferences", self._action_preferences),
             ("quit", lambda *_a: self.quit()),
@@ -74,10 +74,11 @@ class TickedApp(Adw.Application):
             action.connect("activate", handler)
             self.add_action(action)
         for name, handler in (
+            ("switch-account", self._switch_account),
             ("show-task", self._show_task),
             ("complete-task", self._complete_task),
-            ("snooze-task", lambda t: self._snooze(t, timedelta(minutes=10))),
-            ("snooze-hour-task", lambda t: self._snooze(t, timedelta(hours=1))),
+            ("snooze-task", lambda target: self._snooze(target, timedelta(minutes=10))),
+            ("snooze-hour-task", lambda target: self._snooze(target, timedelta(hours=1))),
         ):
             action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             action.connect("activate", lambda _a, param, h=handler: h(param.get_string()))
@@ -101,42 +102,24 @@ class TickedApp(Adw.Application):
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
         self.hold()  # stay alive for reminders when the window is closed; Quit ends it
-        self._held = True
         self.tray.start()
 
     def do_activate(self) -> None:
         first = self.window is None
         if first:
-            self.window = MainWindow(self, self.tasks, self.sync.request, self.sync.sync_now, self._sign_in)
+            self.window = MainWindow(self, self._on_edit, self._sync_current, self._sign_in)
             self.window.set_hide_on_close(True)
             self.window.connect("notify::is-active", self._window_focus)
             self.window.connect("notify::visible", lambda *_a: self._apply_sync_period())
             self.window.set_icon_name(APP_ID)
-            self._apply_sync_period()
-            if self.auth.account_name():
-                self.window.show_main()
-                self.sync.start()
-                self.reminders.start()
-            else:
-                self.window.show_sign_in()
+            for session in self.accounts:
+                self._start_session(session)
+            self._show_current()
+            self.reminders.start()
         if first and self._background:
             self._background = False
             return
         self.window.present()
-
-    def _window_focus(self, window, _pspec) -> None:
-        """Coming back to the window: reminders count as seen, and pull what the phone changed meanwhile."""
-        if window.is_active():
-            self.reminders.acknowledge()
-            if self.auth.account_name():
-                self.sync.sync_soon()
-        self._apply_sync_period()
-
-    def _apply_sync_period(self) -> None:
-        prefs = settings.load()
-        shown = self.window is not None and self.window.get_visible()
-        seconds = prefs["sync_open_seconds"] if shown else prefs["sync_closed_minutes"] * 60
-        self.sync.set_period(seconds)
 
     def show_window(self) -> None:
         self.activate()
@@ -144,143 +127,256 @@ class TickedApp(Adw.Application):
             self.window.present()
 
     def do_shutdown(self) -> None:
-        self.sync.stop()
+        for controller in self.syncs.values():
+            controller.stop()
         self.reminders.stop()
         self.tray.stop()
         Adw.Application.do_shutdown(self)
 
+    # --- sessions -------------------------------------------------------------------------------------
+
+    def _start_session(self, session: AccountSession) -> None:
+        if session.key in self.syncs:
+            return
+        controller = SyncController(
+            session.engine,
+            lambda key=session.key: self._sync_started(key),
+            lambda report, key=session.key: self._sync_finished(key, report),
+            lambda message, key=session.key: self._session_expired(key, message),
+        )
+        self.syncs[session.key] = controller
+        self._apply_sync_period()
+        controller.start()
+
+    def _show_current(self) -> None:
+        """Bind the window to the account it shows, or the sign-in page when there is none."""
+        session = self.accounts.current
+        if session is None:
+            self.window.show_sign_in()
+            return
+        self.window.show_account(session.tasks, session.username, self._accounts_menu())
+
+    def _accounts_menu(self) -> Gio.Menu:
+        menu = Gio.Menu()
+        section = Gio.Menu()
+        current = self.accounts.current
+        for session in self.accounts:
+            item = Gio.MenuItem.new(("✓ " if current and session.key == current.key else "") + session.username, None)
+            item.set_action_and_target_value("app.switch-account", GLib.Variant.new_string(session.key))
+            section.append_item(item)
+        menu.append_section(None, section)
+        actions = Gio.Menu()
+        actions.append(_("Add an account…"), "app.add-account")
+        actions.append(_("Sign out of this account…"), "app.sign-out")
+        menu.append_section(None, actions)
+        return menu
+
+    def _switch_account(self, key: str) -> None:
+        if self.accounts.select(key):
+            self._show_current()
+            self._sync_current()
+
+    def _current_controller(self) -> SyncController | None:
+        session = self.accounts.current
+        return self.syncs.get(session.key) if session else None
+
+    def _sync_current(self) -> None:
+        controller = self._current_controller()
+        if controller:
+            controller.sync_now()
+
+    def _on_edit(self) -> None:
+        controller = self._current_controller()
+        if controller:
+            controller.request()
+
+    def _window_focus(self, window, _pspec) -> None:
+        """Coming back to the window: reminders count as seen, and pull what the phone changed meanwhile."""
+        if window.is_active():
+            self.reminders.acknowledge()
+            controller = self._current_controller()
+            if controller:
+                controller.sync_soon()
+        self._apply_sync_period()
+
+    def _apply_sync_period(self) -> None:
+        prefs = settings.load()
+        shown = self.window is not None and self.window.get_visible()
+        seconds = prefs["sync_open_seconds"] if shown else prefs["sync_closed_minutes"] * 60
+        current = self.accounts.current
+        for key, controller in self.syncs.items():
+            # only the account on screen syncs at the fast pace; the others at the background pace
+            visible = shown and current is not None and key == current.key
+            controller.set_period(seconds if visible else prefs["sync_closed_minutes"] * 60)
+
     # --- sign-in --------------------------------------------------------------------------------------
 
     def _sign_in(self) -> None:
-        self.window.show_sign_in(busy=True)
+        if self.accounts.current is None:
+            self.window.show_sign_in(busy=True)
         threading.Thread(target=self._sign_in_worker, daemon=True).start()
 
     def _sign_in_worker(self) -> None:
         try:
-            self.auth.sign_in_browser()
-            GLib.idle_add(self._signed_in)
-        except (AuthError, Exception) as exc:  # MSAL network errors too
-            GLib.idle_add(self._sign_in_failed, str(exc))
+            account = self.auth.sign_in_browser()
+        except Exception as exc:  # AuthError, or MSAL network errors
+            message = str(exc)
+            GLib.idle_add(lambda: (self._sign_in_failed(message), False)[1])
+            return
+        GLib.idle_add(lambda: (self._signed_in(account), False)[1])
 
-    def _signed_in(self) -> bool:
-        self.window.show_main()
-        self.sync.start()
-        self.reminders.start()
-        return GLib.SOURCE_REMOVE
+    def _signed_in(self, account: SignedInAccount) -> None:
+        session = self.accounts.add(account)
+        self._start_session(session)
+        self.syncs[session.key].sync_now()
+        self._show_current()
 
-    def _sign_in_failed(self, message: str) -> bool:
-        self.window.show_sign_in()
+    def _sign_in_failed(self, message: str) -> None:
+        self._show_current()
         self.window.toast(_("Sign-in failed: {error}").format(error=message))
-        return GLib.SOURCE_REMOVE
 
-    def _signed_out(self, message: str) -> None:
-        self.sync.stop()
-        self.reminders.stop()
-        self.window.show_sign_in()
-        self.window.toast(message)
+    def _session_expired(self, key: str, message: str) -> None:
+        """One account's sign-in expired: stop its sync only and tell the user; the others carry on."""
+        controller = self.syncs.pop(key, None)
+        if controller:
+            controller.stop()
+        session = self.accounts.get(key)
+        name = session.username if session else ""
+        self.window.toast(_("{account}: sign in again ({error})").format(account=name, error=message))
 
     # --- sync, reminders, tray ------------------------------------------------------------------------
 
-    def _sync_started(self) -> None:
-        if self.window:
+    def _sync_started(self, key: str) -> None:
+        current = self.accounts.current
+        if self.window and current and key == current.key:
             self.window.sync_started()
 
-    def _sync_finished(self, report) -> None:
-        if self.window:
+    def _sync_finished(self, key: str, report) -> None:
+        current = self.accounts.current
+        if self.window and current and key == current.key:
             self.window.sync_finished(report)
         self.reminders.check()
 
-    def _reminder_state(self, fired: list) -> None:
-        """``fired``: reminders that rang and were not seen yet."""
-        today = len(self.tasks.view(TODAY, datetime.now(self.zone)))
-        if fired:
-            body = "\n".join(f"⏰ {task.title}" for task in fired[:5])
-            self.tray.update(True, _("Ticked — {count} reminder(s)").format(count=len(fired)), body)
+    def _reminder_state(self, ringing: list[Ringing]) -> None:
+        if ringing:
+            body = "\n".join(f"⏰ {item.task.title}" for item in ringing[:5])
+            self.tray.update(True, _("Ticked — {count} reminder(s)").format(count=len(ringing)), body)
         else:
+            today = sum(len(s.tasks.view(TODAY, datetime.now(self.zone))) for s in self.accounts)
             self.tray.update(False, "Ticked", _("{count} task(s) today").format(count=today))
 
     def _tray_menu(self) -> list[MenuItem]:
-        """Right click on the icon next to the clock: reminders that rang, today's tasks (short), then the app.
-        What shows and how many entries are preferences."""
+        """Right click on the icon next to the clock: reminders that rang and today's tasks of every account
+        (short), then the app. What shows and how many entries are preferences."""
         prefs = settings.load()
         limit = max(1, int(prefs.get("tray_max_items", 5)))
         items: list[MenuItem] = []
-        ringing = [task for task in (self.tasks.task(tid) for tid in self.reminders.unseen) if task]
+        ringing = self.reminders.ringing()
         if prefs.get("tray_show_reminders", True) and ringing:
             items.append(MenuItem(_("Reminders")))
-            items += [MenuItem("⏰ " + task.title, lambda t=task.id: self._show_task(t)) for task in ringing[:limit]]
+            for item in ringing[:limit]:
+                target = make_target(item.account_key, item.task.id)
+                items.append(MenuItem("⏰ " + item.task.title, lambda t=target: self._show_task(t)))
             if len(ringing) > limit:
                 items.append(MenuItem(_("{count} more…").format(count=len(ringing) - limit), self.show_window))
             items.append(MenuItem(None))
         if prefs.get("tray_show_today", True):
-            seen = {task.id for task in ringing}
-            today = [task for _l, task in self.tasks.view(TODAY, datetime.now(self.zone)) if task.id not in seen]
+            seen = {(item.account_key, item.task.id) for item in ringing}
+            now = datetime.now(self.zone)
+            today = [
+                (session.key, task)
+                for session in self.accounts
+                for _l, task in session.tasks.view(TODAY, now)
+                if (session.key, task.id) not in seen
+            ]
             if today:
                 items.append(MenuItem(_("Today")))
-                items += [MenuItem(task.title, lambda t=task.id: self._show_task(t)) for task in today[:limit]]
+                for key, task in today[:limit]:
+                    target = make_target(key, task.id)
+                    items.append(MenuItem(task.title, lambda t=target: self._show_task(t)))
                 if len(today) > limit:
                     items.append(MenuItem(_("{count} more…").format(count=len(today) - limit), self.show_window))
                 items.append(MenuItem(None))
         items += [
             MenuItem(_("Open Ticked"), self.show_window),
-            MenuItem(_("Sync now"), self.sync.sync_now),
+            MenuItem(_("Sync now"), self._sync_current),
             MenuItem(_("Quit Ticked"), self.quit),
         ]
         return items
 
-    def _after_edit(self, task_id: str) -> None:
-        self.reminders.withdraw(task_id)
-        self.reminders.acknowledge(task_id)
-        self.sync.request()
+    def _resolve(self, target: str) -> tuple[AccountSession, str] | None:
+        """``account|task`` → the session and the task's current id (it may have been renamed by a sync)."""
+        key, task_id = split_target(target)
+        session = self.accounts.get(key)
+        if session is None:
+            return None
+        task_id = session.tasks.current_id(task_id)
+        return (session, task_id) if session.tasks.task(task_id) else None
+
+    def _after_edit(self, session: AccountSession, task_id: str) -> None:
+        self.reminders.withdraw(session.key, task_id)
+        self.reminders.acknowledge(session.key, task_id)
+        controller = self.syncs.get(session.key)
+        if controller:
+            controller.request()
         if self.window:
             self.window.refresh()
         self.reminders.check()
 
-    def _show_task(self, task_id: str) -> None:
-        self.reminders.acknowledge(task_id)
+    def _show_task(self, target: str) -> None:
+        resolved = self._resolve(target)
+        if resolved is None:
+            self.show_window()
+            return
+        session, task_id = resolved
+        self.reminders.acknowledge(session.key, task_id)
+        current = self.accounts.current
+        if current is None or current.key != session.key:
+            self._switch_account(session.key)
         self.show_window()
         self.window.show_task(task_id)
 
-    def _complete_task(self, task_id: str) -> None:
-        task_id = self.tasks.current_id(task_id)
-        if self.tasks.task(task_id):
-            self.tasks.set_done(task_id, True)
-            self._after_edit(task_id)
+    def _complete_task(self, target: str) -> None:
+        resolved = self._resolve(target)
+        if resolved:
+            session, task_id = resolved
+            session.tasks.set_done(task_id, True)
+            self._after_edit(session, task_id)
 
-    def _snooze(self, task_id: str, delay: timedelta) -> None:
-        task_id = self.tasks.current_id(task_id)
-        if self.tasks.task(task_id):
+    def _snooze(self, target: str, delay: timedelta) -> None:
+        resolved = self._resolve(target)
+        if resolved:
+            session, task_id = resolved
             moment = (datetime.now(self.zone) + delay).replace(second=0, microsecond=0)
-            self.tasks.set_reminder(task_id, moment)
-            self._after_edit(task_id)
+            session.tasks.set_reminder(task_id, moment)
+            self._after_edit(session, task_id)
 
     # --- actions --------------------------------------------------------------------------------------
 
-    def _action_sync(self, *_args) -> None:
-        self.sync.sync_now()
-
     def _action_sign_out(self, *_args) -> None:
-        pending = self.tasks.pending_count()
+        session = self.accounts.current
+        if session is None:
+            return
         body = _("Your tasks stay in your Microsoft account; the copy on this computer is erased.")
+        pending = session.tasks.pending_count()
         if pending:
             body += "\n" + _("{count} change(s) not sent yet will be lost.").format(count=pending)
-        dialog = Adw.AlertDialog(heading=_("Sign out?"), body=body)
+        dialog = Adw.AlertDialog(heading=_("Sign out of {account}?").format(account=session.username), body=body)
         dialog.add_response("cancel", _("Cancel"))
         dialog.add_response("sign-out", _("Sign out"))
         dialog.set_response_appearance("sign-out", Adw.ResponseAppearance.DESTRUCTIVE)
-        dialog.connect("response", lambda _d, response: self._sign_out() if response == "sign-out" else None)
+        dialog.connect("response", lambda _d, response: self._sign_out(session.key) if response == "sign-out" else None)
         dialog.present(self.window)
 
-    def _sign_out(self) -> None:
-        """Sign-out forgets the account entirely: token, local copy of the tasks, pending changes, cached files."""
-        import shutil
-
-        self.sync.stop()
-        self.reminders.stop()
-        self.auth.sign_out()
-        self.tasks.forget_everything()
-        shutil.rmtree(default_paths().files_cache, ignore_errors=True)
-        self.window.show_sign_in()
+    def _sign_out(self, key: str) -> None:
+        """Forget one account entirely: its token, its local copy, pending changes and cached files."""
+        controller = self.syncs.pop(key, None)
+        if controller:
+            controller.stop()
+        self.reminders.forget_account(key)
+        self.auth.sign_out(key)
+        self.accounts.remove(key)
+        self._show_current()
 
     def _action_preferences(self, *_args) -> None:
         self.show_window()
@@ -288,6 +384,7 @@ class TickedApp(Adw.Application):
         def changed() -> None:
             self.window.reload_prefs()
             self._apply_sync_period()
+            self.tray.menu_changed()
 
         PreferencesDialog(self.window.prefs, changed).present(self.window)
 
@@ -298,6 +395,8 @@ class TickedApp(Adw.Application):
             version=__version__,
             comments=_("A native Linux client for Microsoft To Do.\nNot affiliated with Microsoft."),
             license_type=Gtk.License.GPL_3_0,
+            website="https://github.com/nicolasfrey/ticked",
+            issue_url="https://github.com/nicolasfrey/ticked/issues",
         )
         about.present(self.window)
 

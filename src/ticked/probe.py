@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         auth = Auth(load_client_id(), data_dir() / "token_cache.json", load_authority())
         if args.command == "login":
-            name = auth.sign_in_device_code(lambda message: print(message, flush=True))
+            name = auth.sign_in_device_code(lambda message: print(message, flush=True)).username
             print(f"signed in as {name}")
             return 0
         if args.command == "logout":

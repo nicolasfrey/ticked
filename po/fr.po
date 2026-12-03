@@ -527,3 +527,18 @@ msgstr "{count} modification(s) pas encore envoyée(s) seront perdues."
 
 msgid "Sign out?"
 msgstr "Se déconnecter ?"
+
+msgid "Accounts"
+msgstr "Comptes"
+
+msgid "Add an account…"
+msgstr "Ajouter un compte…"
+
+msgid "Sign out of this account…"
+msgstr "Se déconnecter de ce compte…"
+
+msgid "Sign out of {account}?"
+msgstr "Se déconnecter de {account} ?"
+
+msgid "{account}: sign in again ({error})"
+msgstr "{account} : reconnectez-vous ({error})"
