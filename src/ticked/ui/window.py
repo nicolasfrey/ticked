@@ -121,9 +121,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.task_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=12)
         self.task_list.add_css_class("boxed-list")
         self.task_list.connect("row-activated", self._on_task_activated)
-        placeholder = Adw.StatusPage(icon_name="object-select-symbolic", title=_("Nothing to do"))
-        placeholder.add_css_class("compact")
-        self.task_list.set_placeholder(placeholder)
+        # an empty boxed list still draws its frame (a stray line): hide it and say so instead
+        self.nothing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=36, visible=False)
+        self.nothing.add_css_class("dim-label")
+        self.nothing.append(Gtk.Image(icon_name="object-select-symbolic", pixel_size=48))
+        nothing_label = Gtk.Label(label=_("Nothing to do"))
+        nothing_label.add_css_class("title-3")
+        self.nothing.append(nothing_label)
         self.done_expander = Gtk.Expander(label=_("Completed"), margin_top=18)
         self.done_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_top=6)
         self.done_list.add_css_class("boxed-list")
@@ -140,7 +144,7 @@ class MainWindow(Adw.ApplicationWindow):
             margin_start=18,
             margin_end=18,
         )
-        for widget in (self.new_task, self.preview, self.task_list, self.done_expander):
+        for widget in (self.new_task, self.preview, self.task_list, self.nothing, self.done_expander):
             column.append(widget)
         tasks_view = Adw.ToolbarView()
         tasks_view.add_top_bar(content_header)
@@ -423,6 +427,9 @@ class MainWindow(Adw.ApplicationWindow):
                 self.task_list.append(self._row(task, self.current, now))
             self.done_expander.set_visible(True)
             self._fill_done()
+        empty = self.task_list.get_first_child() is None
+        self.task_list.set_visible(not empty)
+        self.nothing.set_visible(empty)
 
     def _fill_done(self) -> None:
         self.done_list.remove_all()
