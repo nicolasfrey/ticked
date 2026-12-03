@@ -171,21 +171,12 @@ class MainWindow(Adw.ApplicationWindow):
             action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             action.connect("activate", lambda _a, param, h=handler: h(param.get_string()))
             self.add_action(action)
-        show_flagged = Gio.SimpleAction.new_stateful(
-            "show-flagged", None, GLib.Variant.new_boolean(self.prefs.get("show_flagged_emails", False))
-        )
-        show_flagged.connect("change-state", self._toggle_flagged)
-        self.add_action(show_flagged)
 
     def _main_menu(self) -> Gio.Menu:
         menu = Gio.Menu()
-        section = Gio.Menu()
-        section.append(_("Show flagged emails list"), "win.show-flagged")
-        menu.append_section(None, section)
-        # one section per kind of action: data, account, application, leaving
+        # one section per kind of action: data, application, leaving (accounts: the selector above)
         for items in (
             [(_("Sync now"), "app.sync")],
-            [(_("Sign out"), "app.sign-out")],
             [(_("Preferences"), "app.preferences"), (_("About Ticked"), "app.about")],
             [(_("Quit"), "app.quit")],
         ):
@@ -202,12 +193,6 @@ class MainWindow(Adw.ApplicationWindow):
             item.set_action_and_target_value(action, GLib.Variant.new_string(list_id))
             menu.append_item(item)
         return menu
-
-    def _toggle_flagged(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
-        action.set_state(value)
-        self.prefs["show_flagged_emails"] = value.get_boolean()
-        settings.save(self.prefs)
-        self.refresh()
 
     # --- pages and feedback ---------------------------------------------------------------------------
 
