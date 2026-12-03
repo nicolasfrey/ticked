@@ -143,3 +143,11 @@ def test_part_of_day_switches_to_tomorrow_exactly_at_its_time():
     keys_0900 = [p.key for p in reminder_presets(datetime(2026, 12, 2, 9, 0, tzinfo=PARIS))]
     assert "morning-today" in keys_0859 and "morning-tomorrow" not in keys_0859
     assert "morning-tomorrow" in keys_0900 and "morning-today" not in keys_0900
+
+
+def test_list_tag_leaves_the_title_even_right_after_a_time():
+    now = datetime(2026, 12, 3, 16, 30, tzinfo=ZoneInfo("Europe/Paris"))
+    parsed = parse_quick_add("Appeler Paul demain 9h #boulot !", now, {"L1": "Boulot"})
+    assert parsed.title == "Appeler Paul" and parsed.list_id == "L1" and parsed.important
+    monday = parse_quick_add("Appeler Paul lundi 9h", now)
+    assert monday.title == "Appeler Paul" and monday.reminder == datetime(2026, 12, 7, 9, tzinfo=now.tzinfo)

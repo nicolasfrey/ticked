@@ -307,10 +307,10 @@ def parse_quick_add(
     if spans:
         keep = []
         cursor = 0
-        for start, end in sorted(spans):
-            if start >= cursor:
+        for start, end in sorted(spans):  # spans may overlap ("9h " ends inside " #work"): merge them
+            if start > cursor:
                 keep.append(text[cursor:start])
-                cursor = end
+            cursor = max(cursor, end)
         keep.append(text[cursor:])
         title = re.sub(r"\s{2,}", " ", "".join(keep)).strip(" ,;-")
         result.title = title or text.strip()

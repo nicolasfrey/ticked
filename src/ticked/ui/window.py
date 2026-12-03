@@ -331,8 +331,8 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             self._fill_sidebar()
             self._fill_tasks()
-            if self.detail.task_id and not self.detail.reload():
-                self._close_detail()
+            if self.detail_split.get_show_sidebar() and not self.detail.reload():
+                self._close_detail()  # the task is gone (deleted here, elsewhere, or by a sync)
             self._mark_open_task()
         finally:
             self._refreshing = False
