@@ -182,13 +182,17 @@ class MainWindow(Adw.ApplicationWindow):
         section = Gio.Menu()
         section.append(_("Show flagged emails list"), "win.show-flagged")
         menu.append_section(None, section)
-        section = Gio.Menu()
-        section.append(_("Preferences"), "app.preferences")
-        section.append(_("Sync now"), "app.sync")
-        section.append(_("Sign out"), "app.sign-out")
-        section.append(_("About Ticked"), "app.about")
-        section.append(_("Quit"), "app.quit")
-        menu.append_section(None, section)
+        # one section per kind of action: data, account, application, leaving
+        for items in (
+            [(_("Sync now"), "app.sync")],
+            [(_("Sign out"), "app.sign-out")],
+            [(_("Preferences"), "app.preferences"), (_("About Ticked"), "app.about")],
+            [(_("Quit"), "app.quit")],
+        ):
+            section = Gio.Menu()
+            for label, action in items:
+                section.append(label, action)
+            menu.append_section(None, section)
         return menu
 
     def _list_menu(self, list_id: str) -> Gio.Menu:
