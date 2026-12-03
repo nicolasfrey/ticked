@@ -83,7 +83,6 @@ class MainWindow(Adw.ApplicationWindow):
 
         # --- task list
         content_header = Adw.HeaderBar()
-        self.sync_spinner = Adw.Spinner(visible=False)
         self.offline_icon = Gtk.Image(
             icon_name="network-offline-symbolic", visible=False, tooltip_text=_("Offline: changes will be sent later")
         )
@@ -91,9 +90,15 @@ class MainWindow(Adw.ApplicationWindow):
             icon_name="dialog-warning-symbolic", visible=False, tooltip_text=_("Some changes were refused")
         )
         self.failed_button.add_css_class("flat")
+        self.failed_button.add_css_class("warning")
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Sync now (Ctrl+R)"))
+        refresh.add_css_class("flat")
         refresh.connect("clicked", lambda _b: on_sync_now())
-        for widget in (refresh, self.sync_spinner, self.offline_icon, self.failed_button):
+        # the spinner takes the refresh button's place: the icons beside it never move
+        self.sync_state = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.sync_state.add_named(refresh, "idle")
+        self.sync_state.add_named(Adw.Spinner(), "syncing")
+        for widget in (self.sync_state, self.offline_icon, self.failed_button):
             content_header.pack_end(widget)
 
         self.new_task = Gtk.Entry(
@@ -245,10 +250,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.toasts.add_toast(toast)
 
     def sync_started(self) -> None:
-        self.sync_spinner.set_visible(True)
+        self.sync_state.set_visible_child_name("syncing")
 
     def sync_finished(self, report: SyncReport) -> None:
-        self.sync_spinner.set_visible(False)
+        self.sync_state.set_visible_child_name("idle")
         self.offline_icon.set_visible(report.offline)
         self._show_refused()
         self.refresh()
@@ -260,17 +265,30 @@ class MainWindow(Adw.ApplicationWindow):
         if not refused:
             self.failed_button.set_popover(None)
             return
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=8, margin_bottom=8)
-        box.append(Gtk.Label(label=_("Microsoft refused these changes; they are kept here."), xalign=0, wrap=True))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=6, margin_bottom=6)
+        header = Gtk.Box(spacing=8)
+        icon = Gtk.Image(icon_name="dialog-warning-symbolic", pixel_size=20, valign=Gtk.Align.START)
+        icon.add_css_class("warning")
+        header.append(icon)
+        intro = Gtk.Label(label=_("Microsoft refused these changes; they are kept here."), xalign=0, wrap=True)
+        intro.set_max_width_chars(38)
+        header.append(intro)
+        box.append(header)
         for item in refused:
-            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            title = Gtk.Label(label=item.title or _("Untitled task"), xalign=0, wrap=True, max_width_chars=45)
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            row.add_css_class("card")
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=10, margin_bottom=10)
+            inner.set_margin_start(12)
+            inner.set_margin_end(12)
+            row.append(inner)
+            title = Gtk.Label(label=item.title or _("Untitled task"), xalign=0, wrap=True, max_width_chars=38)
             title.add_css_class("heading")
-            error = Gtk.Label(label=item.error, xalign=0, wrap=True, max_width_chars=45, selectable=True)
-            error.add_css_class("dim-label")
+            error = Gtk.Label(label=item.error, xalign=0, wrap=True, max_width_chars=38)
+            error.add_css_class("error")
             error.add_css_class("caption")
             buttons = Gtk.Box(spacing=6, halign=Gtk.Align.END)
             retry = Gtk.Button(label=_("Retry"))
+            retry.add_css_class("suggested-action")
             retry.connect("clicked", lambda _b, task_id=item.task_id: self._retry_refused(task_id))
             abandon = Gtk.Button(label=_("Abandon"))
             abandon.add_css_class("destructive-action")
@@ -278,7 +296,7 @@ class MainWindow(Adw.ApplicationWindow):
             buttons.append(retry)
             buttons.append(abandon)
             for widget in (title, error, buttons):
-                row.append(widget)
+                inner.append(widget)
             box.append(row)
         scroller = Gtk.ScrolledWindow(child=box, propagate_natural_height=True, max_content_height=420)
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
