@@ -39,15 +39,15 @@
   <screenshots>
     <screenshot type="default">
       <caption>Today's tasks, with a task opened</caption>
-      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.0/data/screenshots/main.png</image>
+      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.1/data/screenshots/main.png</image>
     </screenshot>
     <screenshot>
       <caption>A list</caption>
-      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.0/data/screenshots/list.png</image>
+      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.1/data/screenshots/list.png</image>
     </screenshot>
     <screenshot>
       <caption>Dark style</caption>
-      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.0/data/screenshots/dark.png</image>
+      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.1/data/screenshots/dark.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -68,6 +68,12 @@
     <keyword>Microsoft</keyword>
   </keywords>
   <releases>
+    <release version="0.1.1" date="2026-12-04">
+      <description>
+        <p>Ticked has a website: ticked.nfrey.com, in English and French. The About dialog and the app's homepage
+          now point to it.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-04">
       <description>
         <p>First release.</p>
