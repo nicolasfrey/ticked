@@ -24,7 +24,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site/screenshots
-          cp site/index.html _site/
+          cp -r site/. _site/
           cp data/screenshots/*.png data/screenshots/*.gif _site/screenshots/
           cp src/ticked/data/icons/hicolor/scalable/apps/io.github.nicolasfrey.Ticked.svg _site/icon.svg
       - uses: actions/upload-pages-artifact@v3
