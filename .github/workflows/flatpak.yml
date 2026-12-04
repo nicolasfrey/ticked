@@ -26,7 +26,7 @@ jobs:
           - { arch: x86_64, runner: ubuntu-24.04 }
           - { arch: aarch64, runner: ubuntu-24.04-arm }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Lint the manifest, the desktop entry and the AppStream data
         run: |
           flatpak-builder-lint manifest build-aux/flatpak/io.github.nicolasfrey.Ticked.yml
@@ -51,7 +51,7 @@ jobs:
           arch: ${{ matrix.variant.arch }}
           cache-key: flatpak-builder-${{ matrix.variant.arch }}-${{ github.sha }}
           upload-artifact: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ticked-${{ matrix.variant.arch }}
           path: ticked-${{ matrix.variant.arch }}.flatpak
@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: The tag matches the version in pyproject.toml and the metainfo
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -73,7 +73,7 @@ jobs:
             || { echo "::error::pyproject.toml is not at $version"; exit 1; }
           grep -q "<release version=\"$version\"" data/io.github.nicolasfrey.Ticked.metainfo.xml \
             || { echo "::error::the metainfo has no <release> for $version"; exit 1; }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ticked-*
           merge-multiple: true
