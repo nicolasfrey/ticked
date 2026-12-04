@@ -410,7 +410,7 @@ class TickedApp(Adw.Application):
             version=__version__,
             comments=_("A native Linux client for Microsoft To Do.\nNot affiliated with Microsoft."),
             license_type=Gtk.License.GPL_3_0,
-            website="https://github.com/nicolasfrey/ticked",
+            website="https://ticked.nfrey.com/",
             issue_url="https://github.com/nicolasfrey/ticked/issues",
         )
         about.present(self.window)
