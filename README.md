@@ -4,6 +4,10 @@
 
 ![Ticked main window](data/screenshots/main.png)
 
+| A list | Dark style |
+|---|---|
+| ![A list in Ticked](data/screenshots/list.png) | ![Ticked in dark style](data/screenshots/dark.png) |
+
 Ticked keeps your Microsoft To Do lists on the GNOME desktop: it syncs both ways with your Microsoft account
 (phone, web and Windows apps see the same tasks), works offline, and rings your reminders even when its window is
 closed.
@@ -15,28 +19,33 @@ Ticked is an independent project. It is not affiliated with, endorsed by or spon
 
 - Lists and tasks with **steps**, **notes**, **due dates**, **reminders**, **repeats** (daily, weekdays, weekly,
   monthly, yearly, custom) and **importance**; files up to 3 MB.
-- Computed views: **Today** (due today, overdue, reminders of the day), **Important**, **Planned**, **All**;
-  search across titles, notes and steps.
+- Computed views: **Today** (due today, overdue, reminders of the day), **Important**, **Next 7 days**,
+  **Next 30 days**, **Planned**, **All**; search across titles, notes and steps.
 - **Quick entry that understands you**: “Call Paul tomorrow 9am #work !” sets the reminder, the list and the star.
-  French and English (“demain 9h”, “ce soir”, “dans 2h”, “lundi 10h”…).
+  French and English (“demain 9h”, “ce soir”, “dans 2h”, “lundi 10h”…), with list suggestions after `#`.
+- Due date shortcuts: end of the day, of the week, of the weekend, of next week, of the month.
 - **Reminders as desktop notifications** with *Done*, *In 10 minutes* and *In 1 hour* buttons, an optional alarm
   sound, and a status icon next to the clock (with the AppIndicator extension) that shows what rang and today's tasks.
 - Reminder shortcuts that follow the time of day (this evening becomes tomorrow evening once it has passed),
   with configurable times and your own shortcuts.
-- **Offline first**: every change is applied at once and sent when the network is back.
+- **Offline first**: every change is applied at once and sent when the network is back; changes Microsoft refuses
+  are kept, so you can retry or abandon them.
+- **Several accounts**: personal and work or school, one shown at a time.
 - Sync right after each change, when you come back to the window, and periodically (configurable).
-- English and French.
+- Light, dark or system style. English and French.
 
 “My Day” is not available: Microsoft does not expose it to third-party apps. Ticked offers the **Today** view instead.
 
 ## Install
 
-Ticked will be published on Flathub. Until then, download the `.flatpak` file from the
+Download the `.flatpak` file for your machine (`x86_64` for most PCs, `aarch64` for ARM) from the
 [latest release](https://github.com/nicolasfrey/ticked/releases/latest) and run:
 
 ```bash
-flatpak install --user ticked-*.flatpak
+flatpak install --user ticked-x86_64.flatpak
 ```
+
+The GNOME 51 runtime is installed from Flathub if you do not have it yet.
 
 The status icon next to the clock needs the *AppIndicator and KStatusNotifierItem Support* GNOME extension
 (installed by default on Ubuntu).
