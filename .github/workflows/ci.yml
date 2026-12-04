@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Tests and lint on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13", "3.14"]   # oldest supported, the test image's, the GNOME 51 runtime's
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ".[test]"
+      - run: pytest -q
+      - run: ruff check src tests tools
+      - run: ruff format --check src tests tools

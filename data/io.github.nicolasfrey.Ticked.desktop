@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Ticked
+Comment=Microsoft To Do for Linux
+Comment[fr]=Microsoft To Do pour Linux
+Exec=ticked
+Icon=io.github.nicolasfrey.Ticked
+Terminal=false
+Categories=Office;ProjectManagement;GTK;
+Keywords=todo;tasks;reminder;microsoft;tâches;rappel;
+StartupNotify=true
+X-GNOME-UsesNotifications=true

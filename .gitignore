@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.venv/
+# local tokens and config must never be committed
+token_cache.json
+client_id
+.ruff_cache/
+.flatpak-builder/
+build-dir/
+repo/
+*.flatpak

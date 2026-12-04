@@ -1,0 +1,602 @@
+# French translation of Ticked.
+# This file is distributed under the same license as the Ticked package (GPL-3.0-or-later).
+msgid ""
+msgstr ""
+"Project-Id-Version: ticked\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "About Ticked"
+msgstr "À propos de Ticked"
+
+msgid "Add a step"
+msgstr "Ajouter une étape"
+
+msgid "Add a task — e.g. “Call Paul tomorrow 9am #work !”"
+msgstr "Ajouter une tâche — ex. « Appeler Paul demain 9h #boulot ! »"
+
+msgid "Added to {list}"
+msgstr "Ajoutée à {list}"
+
+msgid "A native Linux client for Microsoft To Do.\nNot affiliated with Microsoft."
+msgstr "Un client Linux natif pour Microsoft To Do.\nSans lien avec Microsoft."
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Completed"
+msgstr "Terminées"
+
+msgid "Completed ({count})"
+msgstr "Terminées ({count})"
+
+msgid "Could not create the list"
+msgstr "Impossible de créer la liste"
+
+msgid "Could not delete the list"
+msgstr "Impossible de supprimer la liste"
+
+msgid "Could not rename the list"
+msgstr "Impossible de renommer la liste"
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Created {day}"
+msgstr "Créée le {day}"
+
+msgid "Custom (set on another device)"
+msgstr "Personnalisée (réglée sur un autre appareil)"
+
+msgid "Dates"
+msgstr "Dates"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Delete list…"
+msgstr "Supprimer la liste…"
+
+msgid "Delete “{name}”?"
+msgstr "Supprimer « {name} » ?"
+
+msgid "Delete step"
+msgstr "Supprimer l'étape"
+
+msgid "Delete task"
+msgstr "Supprimer la tâche"
+
+msgid "Delete this task?"
+msgstr "Supprimer cette tâche ?"
+
+msgid "Done"
+msgstr "Faite"
+
+msgid "Due date"
+msgstr "Échéance"
+
+msgid "due {day}"
+msgstr "échéance {day}"
+
+msgid "Due {day}"
+msgstr "Échéance {day}"
+
+msgid "Every day"
+msgstr "Chaque jour"
+
+msgid "Every month"
+msgstr "Chaque mois"
+
+msgid "Every week"
+msgstr "Chaque semaine"
+
+msgid "Every year"
+msgstr "Chaque année"
+
+msgid "Hide details"
+msgstr "Masquer le détail"
+
+msgid "Important"
+msgstr "Importante"
+
+msgid "Its {count} tasks will be deleted on all your devices."
+msgstr "Ses {count} tâches seront supprimées sur tous vos appareils."
+
+msgid "It will be deleted on all your devices."
+msgstr "Elle sera supprimée sur tous vos appareils."
+
+msgid "Later today"
+msgstr "Plus tard aujourd'hui"
+
+msgid "List actions"
+msgstr "Actions sur la liste"
+
+msgid "Lists"
+msgstr "Listes"
+
+msgid "Main menu"
+msgstr "Menu principal"
+
+msgid "Mark as done"
+msgstr "Marquer comme terminée"
+
+msgid "Never"
+msgstr "Jamais"
+
+msgid "New list"
+msgstr "Nouvelle liste"
+
+msgid "Next week"
+msgstr "La semaine prochaine"
+
+msgid "No list yet: sync first"
+msgstr "Aucune liste : synchronisez d'abord"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "Nothing to do"
+msgstr "Rien à faire"
+
+msgid "Offline: changes will be sent later"
+msgstr "Hors ligne : les modifications partiront plus tard"
+
+msgid "Pick a date…"
+msgstr "Choisir une date…"
+
+msgid "Pick a date and time…"
+msgstr "Choisir une date et une heure…"
+
+msgid "Remind me"
+msgstr "Me le rappeler"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Rename"
+msgstr "Renommer"
+
+msgid "Rename list"
+msgstr "Renommer la liste"
+
+msgid "Rename list…"
+msgstr "Renommer la liste…"
+
+msgid "Repeat"
+msgstr "Répéter"
+
+msgid "Set"
+msgstr "Valider"
+
+msgid "Show flagged emails list"
+msgstr "Afficher la liste des e-mails marqués"
+
+msgid "Sign-in failed: {error}"
+msgstr "Échec de la connexion : {error}"
+
+msgid "Sign in with Microsoft"
+msgstr "Se connecter avec Microsoft"
+
+msgid "Sign out"
+msgstr "Se déconnecter"
+
+msgid "Some changes were refused"
+msgstr "Des modifications ont été refusées"
+
+msgid "Steps"
+msgstr "Étapes"
+
+msgid "Step “{title}” deleted"
+msgstr "Étape « {title} » supprimée"
+
+msgid "Sync now"
+msgstr "Synchroniser"
+
+msgid "Sync now (Ctrl+R)"
+msgstr "Synchroniser (Ctrl+R)"
+
+msgid "Task completed"
+msgstr "Tâche terminée"
+
+msgid "This weekend"
+msgstr "Ce week-end"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "Today"
+msgstr "Aujourd'hui"
+
+msgid "Tomorrow"
+msgstr "Demain"
+
+msgid "Tonight"
+msgstr "Ce soir"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "(untitled)"
+msgstr "(sans titre)"
+
+msgid "Waiting for the browser…"
+msgstr "En attente du navigateur…"
+
+msgid "Yesterday"
+msgstr "Hier"
+
+msgid "Your Microsoft To Do tasks on Linux.\nSign in with your personal Microsoft account."
+msgstr "Vos tâches Microsoft To Do sur Linux.\nConnectez-vous avec votre compte Microsoft personnel."
+
+msgid "Add shortcut"
+msgstr "Ajouter le raccourci"
+
+msgid "Afternoon"
+msgstr "Après-midi"
+
+msgid "At noon"
+msgstr "Ce midi"
+
+msgid "Ticked — {count} reminder(s)"
+msgstr "Ticked — {count} rappel(s)"
+
+msgid "Evening"
+msgstr "Soir"
+
+msgid "Extra reminder choices, e.g. “Coffee break” at 10:30"
+msgstr "Choix de rappel en plus, par ex. « Pause café » à 10:30"
+
+msgid "General"
+msgstr "Général"
+
+msgid "In 1 hour"
+msgstr "Dans 1 heure"
+
+msgid "In 10 minutes"
+msgstr "Dans 10 minutes"
+
+msgid "In 3 hours"
+msgstr "Dans 3 heures"
+
+msgid "Manage shortcuts…"
+msgstr "Gérer les raccourcis…"
+
+msgid "Morning"
+msgstr "Matin"
+
+msgid "My shortcuts"
+msgstr "Mes raccourcis"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Noon"
+msgstr "Midi"
+
+msgid "Outlook's special list of flagged emails"
+msgstr "La liste spéciale d'Outlook des e-mails marqués"
+
+msgid "Preferences"
+msgstr "Préférences"
+
+msgid "Quit"
+msgstr "Quitter"
+
+msgid "Reminder"
+msgstr "Rappel"
+
+msgid "Reminder notifications"
+msgstr "Notifications de rappel"
+
+msgid "Runs in the background so reminders arrive with the window closed"
+msgstr "Tourne en arrière-plan : les rappels arrivent même fenêtre fermée"
+
+msgid "Start at login"
+msgstr "Lancer à l'ouverture de session"
+
+msgid "This afternoon"
+msgstr "Cet après-midi"
+
+msgid "Time (HH:MM)"
+msgstr "Heure (HH:MM)"
+
+msgid "Times of day"
+msgstr "Heures de la journée"
+
+msgid "Used by the shortcuts and by “tonight”, “tomorrow morning”…"
+msgstr "Utilisées par les raccourcis et par « ce soir », « demain matin »…"
+
+msgid "{count} task(s) today"
+msgstr "{count} tâche(s) aujourd'hui"
+
+msgid "Add a file"
+msgstr "Ajouter un fichier"
+
+msgid "Add a note"
+msgstr "Ajouter une note"
+
+msgid "All"
+msgstr "Toutes"
+
+msgid "Could not add the file"
+msgstr "Impossible d'ajouter le fichier"
+
+msgid "Could not delete the file"
+msgstr "Impossible de supprimer le fichier"
+
+msgid "Could not load files"
+msgstr "Impossible de charger les fichiers"
+
+msgid "Could not open the file"
+msgstr "Impossible d'ouvrir le fichier"
+
+msgid "Created just now"
+msgstr "Créée à l'instant"
+
+msgid "Created {n} day(s) ago"
+msgstr "Créée il y a {n} jour(s)"
+
+msgid "Created {n} h ago"
+msgstr "Créée il y a {n} h"
+
+msgid "Created {n} min ago"
+msgstr "Créée il y a {n} min"
+
+msgid "Custom…"
+msgstr "Personnalisée…"
+
+msgid "Delete file"
+msgstr "Supprimer le fichier"
+
+msgid "Every"
+msgstr "Tous les"
+
+msgid "Every {n} {unit}"
+msgstr "Tous les {n} {unit}"
+
+msgid "File added"
+msgstr "Fichier ajouté"
+
+msgid "Files"
+msgstr "Fichiers"
+
+msgid "Files above 3 MB cannot be attached yet"
+msgstr "Les fichiers de plus de 3 Mo ne peuvent pas encore être joints"
+
+msgid "Files need a connection"
+msgstr "Les fichiers demandent une connexion"
+
+msgid "Planned"
+msgstr "Planifié"
+
+msgid "Promote to task"
+msgstr "Transformer en tâche"
+
+msgid "Search"
+msgstr "Rechercher"
+
+msgid "Set on another device"
+msgstr "Réglée sur un autre appareil"
+
+msgid "Step actions"
+msgstr "Actions sur l'étape"
+
+msgid "Wait for the task to be synced first"
+msgstr "Attendez que la tâche soit synchronisée"
+
+msgid "Weekdays"
+msgstr "Jours de semaine"
+
+msgid "day(s)"
+msgstr "jour(s)"
+
+msgid "month(s)"
+msgstr "mois"
+
+msgid "week(s)"
+msgstr "semaine(s)"
+
+msgid "year(s)"
+msgstr "an(s)"
+
+msgid "“{title}” is now a task"
+msgstr "« {title} » est maintenant une tâche"
+
+msgctxt "view"
+msgid "Important"
+msgstr "Important"
+
+msgid "Keep reminders on screen"
+msgstr "Garder les rappels à l'écran"
+
+msgid "Until you click them, instead of vanishing after a few seconds"
+msgstr "Jusqu'à ce que vous cliquiez, au lieu de disparaître après quelques secondes"
+
+msgid "Play a sound"
+msgstr "Jouer un son"
+
+msgid "Reminders"
+msgstr "Rappels"
+
+msgid "Open Ticked"
+msgstr "Ouvrir Ticked"
+
+msgid "Quit Ticked"
+msgstr "Quitter Ticked"
+
+msgid "{count} more…"
+msgstr "{count} de plus…"
+
+msgid "Icon next to the clock"
+msgstr "Icône près de l'horloge"
+
+msgid "Its menu (right click) lists reminders that rang, then today's tasks"
+msgstr "Son menu (clic droit) liste les rappels qui ont sonné, puis les tâches du jour"
+
+msgid "Show today's tasks in the menu"
+msgstr "Afficher les tâches du jour dans le menu"
+
+msgid "Tasks shown at most"
+msgstr "Nombre de tâches affichées au maximum"
+
+msgid "Show reminders that rang in the menu"
+msgstr "Afficher les rappels en cours dans le menu"
+
+msgid "Per section; beyond, “N more…” opens Ticked"
+msgstr "Par section ; au-delà, « N de plus… » ouvre Ticked"
+
+msgid "Click to rename"
+msgstr "Cliquer pour renommer"
+
+msgid "Synchronisation"
+msgstr "Synchronisation"
+
+msgid "Also right after each change in Ticked, and each time you come back to its window"
+msgstr "Aussi juste après chaque modification dans Ticked, et à chaque retour sur sa fenêtre"
+
+msgid "Window open: every (seconds)"
+msgstr "Fenêtre ouverte : toutes les (secondes)"
+
+msgid "Window closed: every (minutes)"
+msgstr "Fenêtre fermée : toutes les (minutes)"
+
+msgid "This morning"
+msgstr "Ce matin"
+
+msgid "Tomorrow morning"
+msgstr "Demain matin"
+
+msgid "Tomorrow noon"
+msgstr "Demain midi"
+
+msgid "Tomorrow afternoon"
+msgstr "Demain après-midi"
+
+msgid "Tomorrow evening"
+msgstr "Demain soir"
+
+msgid "Soft notification"
+msgstr "Notification douce"
+
+msgid "Chime"
+msgstr "Carillon"
+
+msgid "Message"
+msgstr "Message"
+
+msgid "Bell"
+msgstr "Cloche"
+
+msgid "Attention"
+msgstr "Attention"
+
+msgid "Ringtone"
+msgstr "Sonnerie"
+
+msgid "Alarm clock"
+msgstr "Réveil"
+
+msgid "My own file…"
+msgstr "Mon propre fichier…"
+
+msgid "Sound"
+msgstr "Son"
+
+msgid "Listen"
+msgstr "Écouter"
+
+msgid "Choose a sound"
+msgstr "Choisir un son"
+
+msgid "Sounds"
+msgstr "Sons"
+
+msgid "Your tasks stay in your Microsoft account; the copy on this computer is erased."
+msgstr "Vos tâches restent dans votre compte Microsoft ; la copie sur cet ordinateur est effacée."
+
+msgid "{count} change(s) not sent yet will be lost."
+msgstr "{count} modification(s) pas encore envoyée(s) seront perdues."
+
+msgid "Sign out?"
+msgstr "Se déconnecter ?"
+
+msgid "Accounts"
+msgstr "Comptes"
+
+msgid "Add an account…"
+msgstr "Ajouter un compte…"
+
+msgid "Sign out of this account…"
+msgstr "Se déconnecter de ce compte…"
+
+msgid "Sign out of {account}?"
+msgstr "Se déconnecter de {account} ?"
+
+msgid "{account}: sign in again ({error})"
+msgstr "{account} : reconnectez-vous ({error})"
+
+msgid "Microsoft refused these changes; they are kept here."
+msgstr "Microsoft a refusé ces modifications ; elles sont gardées ici."
+
+msgid "Untitled task"
+msgstr "Tâche sans titre"
+
+msgid "Retry"
+msgstr "Réessayer"
+
+msgid "Abandon"
+msgstr "Abandonner"
+
+msgid "Abandon these changes?"
+msgstr "Abandonner ces modifications ?"
+
+msgid "The task goes back to the version saved by Microsoft; your changes are lost."
+msgstr "La tâche revient à la version enregistrée chez Microsoft ; vos modifications sont perdues."
+
+msgid "End of the day"
+msgstr "Fin de journée"
+
+msgid "End of the week"
+msgstr "Fin de semaine"
+
+msgid "End of the weekend"
+msgstr "Fin du week-end"
+
+msgid "End of next week"
+msgstr "Fin de la semaine prochaine"
+
+msgid "End of the month"
+msgstr "Fin du mois"
+
+msgid "Next 7 days"
+msgstr "7 prochains jours"
+
+msgid "Next 30 days"
+msgstr "30 prochains jours"
+
+msgid "Style"
+msgstr "Style"
+
+msgid "Follow system"
+msgstr "Comme le système"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "Dark"
+msgstr "Sombre"
+
+msgid "Sync problem: {error}"
+msgstr "Problème de synchronisation : {error}"
+
+msgid "Show reminders with the window closed"
+msgstr "Afficher les rappels quand la fenêtre est fermée"
