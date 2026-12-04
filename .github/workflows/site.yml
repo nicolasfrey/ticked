@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Publishes site/ on GitHub Pages (ticked.nfrey.com) from main, with the screenshots and the icon of the repository.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, data/screenshots/**, src/ticked/data/icons/**, .github/workflows/site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/screenshots
+          cp site/index.html _site/
+          cp data/screenshots/*.png data/screenshots/*.gif _site/screenshots/
+          cp src/ticked/data/icons/hicolor/scalable/apps/io.github.nicolasfrey.Ticked.svg _site/icon.svg
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

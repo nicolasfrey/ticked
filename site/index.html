@@ -1,0 +1,223 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 The Ticked contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Published by .github/workflows/site.yml, with the screenshots and the icon copied next to it. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticked — Microsoft To Do on the Linux desktop</title>
+  <meta name="description" content="Ticked is a native Linux client for Microsoft To Do, built with GTK 4 and libadwaita: two-way sync, offline, reminders, quick entry. Free software (GPL).">
+  <meta property="og:title" content="Ticked — Microsoft To Do on the Linux desktop">
+  <meta property="og:description" content="A native GTK 4 client for Microsoft To Do: two-way sync, works offline, reminders even when the window is closed.">
+  <meta property="og:image" content="screenshots/main.png">
+  <meta property="og:type" content="website">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #fafafb;
+      --surface: #ffffff;
+      --text: #1e1e22;
+      --muted: #5e5c64;
+      --line: #dedde2;
+      --accent: #1c71d8;
+      --accent-bg: #3584e4;
+      --accent-on: #ffffff;
+      --hero: linear-gradient(180deg, #e6f1fc 0%, var(--bg) 100%);
+      --code-bg: #f0f0f3;
+      --shadow: 0 1px 3px rgb(0 0 0 / .08), 0 8px 28px rgb(0 0 0 / .10);
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1d1d20;
+        --surface: #2a2a2e;
+        --text: #f2f2f4;
+        --muted: #b0aeb6;
+        --line: #3a3a40;
+        --accent: #78aeed;
+        --accent-bg: #3584e4;
+        --accent-on: #ffffff;
+        --hero: linear-gradient(180deg, #1c3550 0%, var(--bg) 100%);
+        --code-bg: #26262a;
+        --shadow: 0 1px 3px rgb(0 0 0 / .4), 0 8px 28px rgb(0 0 0 / .45);
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 17px/1.6 "Adwaita Sans", Inter, Cantarell, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    a { color: var(--accent); }
+    img { max-width: 100%; height: auto; display: block; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+
+    header.hero { background: var(--hero); padding: 64px 0 40px; text-align: center; }
+    .hero img.icon { width: 112px; height: 112px; margin: 0 auto 16px; }
+    .hero h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); line-height: 1.1; margin: 0 0 12px; letter-spacing: -.02em; }
+    .hero p.tagline { font-size: 1.2rem; color: var(--muted); max-width: 40em; margin: 0 auto 28px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .button {
+      display: inline-block; padding: 11px 22px; border-radius: 999px; font-weight: 600; text-decoration: none;
+      border: 1px solid var(--line); color: var(--text); background: var(--surface);
+    }
+    .button.primary { background: var(--accent-bg); border-color: transparent; color: var(--accent-on); }
+    .button:hover { filter: brightness(1.06); }
+    .button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .version { margin-top: 14px; font-size: .9rem; color: var(--muted); }
+
+    .demo { margin: 40px auto 0; max-width: min(820px, 100%); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
+
+    section { padding: 56px 0 8px; }
+    h2 { font-size: 1.7rem; margin: 0 0 24px; letter-spacing: -.01em; }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .feature { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+    .feature h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .feature p { margin: 0; color: var(--muted); font-size: .97rem; }
+
+    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    .shots figure { margin: 0; }
+    .shots img { border-radius: 12px; box-shadow: var(--shadow); }
+    .shots figcaption { margin-top: 10px; font-size: .92rem; color: var(--muted); text-align: center; }
+
+    pre {
+      background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+      overflow-x: auto; font-size: .92rem;
+    }
+    code { font-family: "Adwaita Mono", "Source Code Pro", ui-monospace, monospace; }
+    .note { color: var(--muted); font-size: .95rem; }
+    ul.plain { padding-left: 1.2em; }
+    ul.plain li { margin: 6px 0; }
+
+    footer { margin-top: 64px; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+    footer p { margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <img class="icon" src="icon.svg" alt="" width="112" height="112">
+      <h1>Ticked</h1>
+      <p class="tagline">Your Microsoft To Do lists, at home on the Linux desktop. A native GTK&nbsp;4 app that syncs
+        both ways, works offline and rings your reminders even when its window is closed.</p>
+      <div class="buttons">
+        <a class="button primary" href="https://github.com/nicolasfrey/ticked/releases/latest">Download</a>
+        <a class="button" href="https://github.com/nicolasfrey/ticked">Source code</a>
+      </div>
+      <p class="version">Free software (GPL&nbsp;3.0 or later) · Flatpak for x86_64 and ARM</p>
+      <img class="demo" src="screenshots/quick-entry.gif" width="800" height="512"
+           alt="Typing “Call Paul tomorrow 9am #work !” creates a starred task in the Work list with a reminder tomorrow at 9:00">
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="features">
+      <h2>What it does</h2>
+      <div class="features">
+        <div class="feature">
+          <h3>Two-way sync</h3>
+          <p>Your phone, the web and Windows see the same tasks. Changes go out right away and come back when you
+            return to the window.</p>
+        </div>
+        <div class="feature">
+          <h3>Quick entry that understands you</h3>
+          <p>“Call Paul tomorrow 9am #work !” sets the reminder, the list and the star, with list suggestions after
+            <code>#</code>. English and French.</p>
+        </div>
+        <div class="feature">
+          <h3>Reminders that ring</h3>
+          <p>Desktop notifications with <em>Done</em> and snooze buttons, even with the window closed; an optional
+            sound and a status icon next to the clock.</p>
+        </div>
+        <div class="feature">
+          <h3>Offline first</h3>
+          <p>Every change applies at once and is sent when the network is back. If Microsoft refuses one, it is kept
+            so you can retry or abandon it.</p>
+        </div>
+        <div class="feature">
+          <h3>Views for what's next</h3>
+          <p>Today, Important, Next 7 days, Next 30 days, Planned and All, plus search across titles, notes and
+            steps.</p>
+        </div>
+        <div class="feature">
+          <h3>Everything a task needs</h3>
+          <p>Steps, notes, due dates (end of the day, week, weekend, month…), reminders, repeats, importance and
+            small files.</p>
+        </div>
+        <div class="feature">
+          <h3>Personal and work accounts</h3>
+          <p>Several Microsoft accounts, one shown at a time. Work or school accounts may need your organisation's
+            approval first.</p>
+        </div>
+        <div class="feature">
+          <h3>Feels like GNOME</h3>
+          <p>Built with GTK&nbsp;4 and libadwaita: light, dark or system style, your accent colour, keyboard
+            friendly.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <h2>Screenshots</h2>
+      <div class="shots">
+        <figure>
+          <img src="screenshots/main.png" alt="The Today view with a task's details open" loading="lazy">
+          <figcaption>Today, with a task's details</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/list.png" alt="A list of work tasks with due dates and reminders" loading="lazy">
+          <figcaption>A list</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/dark.png" alt="Ticked in dark style" loading="lazy">
+          <figcaption>Dark style</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <p>Download the <code>.flatpak</code> file for your machine from the
+        <a href="https://github.com/nicolasfrey/ticked/releases/latest">latest release</a>
+        (<code>x86_64</code> for most PCs, <code>aarch64</code> for ARM), then run:</p>
+      <pre><code>flatpak install --user ticked-x86_64.flatpak</code></pre>
+      <p class="note">The GNOME runtime is installed from Flathub if you do not have it yet. The status icon next to
+        the clock needs the <em>AppIndicator and KStatusNotifierItem Support</em> GNOME extension (installed by
+        default on Ubuntu).</p>
+    </section>
+
+    <section id="privacy">
+      <h2>Privacy</h2>
+      <ul class="plain">
+        <li>Ticked talks only to Microsoft: <code>login.microsoftonline.com</code> to sign in,
+          <code>graph.microsoft.com</code> for your tasks. No analytics, no other server.</li>
+        <li>Your sign-in token is kept in the system keyring.</li>
+        <li>A cache of your tasks stays on your computer, readable by you only, so Ticked works offline.</li>
+      </ul>
+    </section>
+
+    <section id="about">
+      <h2>About</h2>
+      <p>“My Day” is not available: Microsoft does not offer it to third-party apps, so Ticked has a <strong>Today</strong>
+        view instead.</p>
+      <p>Ticked is written with the help of an AI assistant; the
+        <a href="https://github.com/nicolasfrey/ticked#use-of-generative-ai">README</a> says which parts. Bug reports,
+        translations and pull requests are welcome: see
+        <a href="https://github.com/nicolasfrey/ticked/blob/main/CONTRIBUTING.md">how to contribute</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Ticked is an independent project. It is not affiliated with, endorsed by or sponsored by Microsoft.
+        “Microsoft To Do” is a trademark of Microsoft Corporation.</p>
+      <p>© 2026 The Ticked contributors · <a href="https://github.com/nicolasfrey/ticked/blob/main/LICENSE">GPL 3.0 or later</a></p>
+    </div>
+  </footer>
+</body>
+</html>
