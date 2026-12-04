@@ -2,6 +2,8 @@
 
 **A native Linux client for Microsoft To Do**, built with GTK 4 and libadwaita.
 
+Website: **[ticked.nfrey.com](https://ticked.nfrey.com/)** ([en français](https://ticked.nfrey.com/fr/))
+
 ![Ticked main window](data/screenshots/main.png)
 
 | A list | Dark style |
