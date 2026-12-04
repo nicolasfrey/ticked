@@ -179,6 +179,7 @@ def capture(window: Gtk.Window, path: Path) -> None:
 
 
 STOCK_BLUE = "#3584e4"  # GNOME's default accent: some distributions (Ubuntu) ship another one
+STOCK_BLUE_TEXT = "#1c71d8"  # its standalone variant (focus rings, links) on a light background
 
 
 def stock_accent(window: Gtk.Window) -> None:
@@ -187,7 +188,8 @@ def stock_accent(window: Gtk.Window) -> None:
     css.load_from_string(
         f"@define-color accent_bg_color {STOCK_BLUE};\n"
         f".open-task {{ background-color: alpha({STOCK_BLUE}, 0.25); }}\n"
-        f":root {{ --accent-bg-color: {STOCK_BLUE}; }}"
+        f"@define-color accent_color {STOCK_BLUE_TEXT};\n"
+        f":root {{ --accent-bg-color: {STOCK_BLUE}; --accent-color: {STOCK_BLUE_TEXT}; }}"
     )
     Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
     Adw.StyleManager.get_accent_color = lambda _self: Adw.AccentColor.BLUE  # the coloured badges read it here
