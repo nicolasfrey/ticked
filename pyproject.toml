@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ticked"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A native Linux client for Microsoft To Do"
 readme = "README.md"
 license = "GPL-3.0-or-later"
