@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 The Ticked contributors -->
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.nicolasfrey.Ticked</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Ticked</name>
+  <summary>Keep your Microsoft To Do lists on the desktop</summary>
+  <summary xml:lang="fr">Vos listes Microsoft To Do sur le bureau</summary>
+  <developer id="io.github.nicolasfrey">
+    <name>The Ticked contributors</name>
+  </developer>
+  <description>
+    <p>
+      Ticked is a native client for Microsoft To Do. It syncs both ways with your Microsoft account, so your phone,
+      the web and Windows see the same tasks, works offline, and rings your reminders even when its window is closed.
+    </p>
+    <ul>
+      <li>Lists and tasks with steps, notes, due dates, reminders, repeats and importance</li>
+      <li>Today, Important, Next 7 days, Next 30 days and Planned views, and search</li>
+      <li>Quick entry that understands “Call Paul tomorrow 9am #work !”, in English and French</li>
+      <li>Reminders as notifications with Done and Snooze buttons, and an optional status icon</li>
+      <li>Several accounts, personal and work or school, one shown at a time</li>
+    </ul>
+    <p>
+      Ticked is an independent project, not affiliated with Microsoft. “Microsoft To Do” is a trademark of
+      Microsoft Corporation.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.nicolasfrey.Ticked.desktop</launchable>
+  <provides>
+    <binary>ticked</binary>
+  </provides>
+  <url type="homepage">https://github.com/nicolasfrey/ticked</url>
+  <url type="bugtracker">https://github.com/nicolasfrey/ticked/issues</url>
+  <url type="vcs-browser">https://github.com/nicolasfrey/ticked</url>
+  <url type="contribute">https://github.com/nicolasfrey/ticked/blob/main/CONTRIBUTING.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Today's tasks, with a task opened</caption>
+      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.0/data/screenshots/main.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A list</caption>
+      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.0/data/screenshots/list.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dark style</caption>
+      <image>https://raw.githubusercontent.com/nicolasfrey/ticked/v0.1.0/data/screenshots/dark.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#8cc4f0</color>
+    <color type="primary" scheme_preference="dark">#1c4a72</color>
+  </branding>
+  <content_rating type="oars-1.1" />
+  <supports>
+    <internet>always</internet>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <keywords>
+    <keyword>todo</keyword>
+    <keyword>tasks</keyword>
+    <keyword>reminders</keyword>
+    <keyword>Microsoft</keyword>
+  </keywords>
+  <releases>
+    <release version="0.1.0" date="2026-12-04">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

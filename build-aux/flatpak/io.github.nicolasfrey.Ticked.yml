@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 The Ticked contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Local build:  flatpak-builder --user --install --force-clean build-dir build-aux/flatpak/io.github.nicolasfrey.Ticked.yml
+id: io.github.nicolasfrey.Ticked
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: ticked
+finish-args:
+  - --share=network                               # Microsoft Graph and sign-in
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio                           # the reminder sound
+  - --talk-name=org.kde.StatusNotifierWatcher     # the optional icon next to the clock
+modules:
+  - name: sound-theme-freedesktop                 # the gentle reminder sounds (the runtime has no sound theme)
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 -t /app/share/sounds/freedesktop/stereo stereo/*.oga
+    sources:
+      - type: archive
+        url: https://people.freedesktop.org/~mccann/dist/sound-theme-freedesktop-0.8.tar.bz2
+        sha256: cb518b20eef05ec2e82dda1fa89a292c1760dc023aba91b8aa69bafac85e8a14
+
+  - python3-deps.json
+
+  - name: ticked
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-deps --no-build-isolation --no-index --prefix=/app .
+      - install -Dm644 data/io.github.nicolasfrey.Ticked.desktop -t /app/share/applications
+      - install -Dm644 data/io.github.nicolasfrey.Ticked.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 src/ticked/data/icons/hicolor/scalable/apps/io.github.nicolasfrey.Ticked.svg
+        -t /app/share/icons/hicolor/scalable/apps
+      - install -Dm644 src/ticked/data/icons/hicolor/symbolic/apps/io.github.nicolasfrey.Ticked-symbolic.svg
+        -t /app/share/icons/hicolor/symbolic/apps
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .venv
+          - .flatpak-builder
+          - build-dir
