@@ -36,6 +36,14 @@ jobs:
       - name: Check the AppStream links (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         run: flatpak-builder-lint appstream data/io.github.nicolasfrey.Ticked.metainfo.xml
+      # The image's runtimes sit in a lower overlayfs layer: ostree cannot rename their directories (EXDEV, "Invalid
+      # cross-device link") when flatpak-builder updates the SDK. A copy moves them to the container's own layer.
+      - name: Make the preinstalled runtimes updatable
+        run: |
+          installation=$(flatpak --installations | head -n 1)
+          cp -a "$installation" "$installation.copy"
+          rm -rf "$installation"
+          mv "$installation.copy" "$installation"
       - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
         with:
           manifest-path: build-aux/flatpak/io.github.nicolasfrey.Ticked.yml
