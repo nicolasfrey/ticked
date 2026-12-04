@@ -32,7 +32,7 @@
   <provides>
     <binary>ticked</binary>
   </provides>
-  <url type="homepage">https://github.com/nicolasfrey/ticked</url>
+  <url type="homepage">https://ticked.nfrey.com/</url>
   <url type="bugtracker">https://github.com/nicolasfrey/ticked/issues</url>
   <url type="vcs-browser">https://github.com/nicolasfrey/ticked</url>
   <url type="contribute">https://github.com/nicolasfrey/ticked/blob/main/CONTRIBUTING.md</url>
