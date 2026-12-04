@@ -17,6 +17,8 @@ Ticked is an independent project. It is not affiliated with, endorsed by or spon
 
 ## Features
 
+![Typing “Call Paul tomorrow 9am #work !” creates the task with its reminder, list and star](data/screenshots/quick-entry.gif)
+
 - Lists and tasks with **steps**, **notes**, **due dates**, **reminders**, **repeats** (daily, weekdays, weekly,
   monthly, yearly, custom) and **importance**; files up to 3 MB.
 - Computed views: **Today** (due today, overdue, reminders of the day), **Important**, **Next 7 days**,
@@ -81,7 +83,8 @@ docker run --rm -v "$PWD":/src -w /src ticked-test sh -c "pytest -q -p no:cachep
 flatpak-builder --user --install --force-clean build-dir build-aux/flatpak/io.github.nicolasfrey.Ticked.yml
 ```
 
-Store screenshots: `PYTHONPATH=src .venv/bin/python tools/demo.py --shots data/screenshots`.
+Store screenshots: `PYTHONPATH=src .venv/bin/python tools/demo.py --shots data/screenshots`; the quick entry animation: see
+[tools/quick_entry_gif.py](tools/quick_entry_gif.py).
 
 Design notes (in French) are in [docs/dev](docs/dev). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
