@@ -20,14 +20,14 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Assemble the site
         run: |
           mkdir -p _site/screenshots
           cp -r site/. _site/
           cp data/screenshots/*.png data/screenshots/*.gif _site/screenshots/
           cp src/ticked/data/icons/hicolor/scalable/apps/io.github.nicolasfrey.Ticked.svg _site/icon.svg
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
 
   deploy:
     needs: build
@@ -40,4 +40,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
