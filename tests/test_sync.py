@@ -231,6 +231,55 @@ def test_snoozed_reminder_rings_again(env):
     assert store.due_reminders(NOW + timedelta(minutes=11))[0][1].title == "ring"
 
 
+def test_notification_is_outdated_once_handled_on_another_device(env):
+    server, store, engine, list_id = env
+    fired = format_graph_datetime(NOW - timedelta(minutes=5))
+    ids = {
+        name: server.seed_task(list_id, title=name, isReminderOn=True, reminderDateTime=fired)
+        for name in ("untouched", "renamed", "done", "deleted", "moved", "removed")
+    }
+    engine.sync()
+    for _list_id, task in store.due_reminders(NOW):
+        store.mark_notified(task)
+    assert store.take_outdated_notifications() == []
+
+    # what the phone does, seen at the next sync
+    server.update_task_raw(list_id, ids["renamed"], {"title": "other title"})
+    server.update_task_raw(list_id, ids["done"], {"status": "completed"})
+    server.remote_delete(list_id, ids["deleted"])
+    later = format_graph_datetime(NOW + timedelta(hours=1))
+    server.update_task_raw(list_id, ids["moved"], {"reminderDateTime": later})
+    server.update_task_raw(list_id, ids["removed"], {"isReminderOn": False, "reminderDateTime": None})
+    assert store.take_outdated_notifications() == []
+    engine.sync()
+    assert set(store.take_outdated_notifications()) == {ids[name] for name in ("done", "deleted", "moved", "removed")}
+    assert store.take_outdated_notifications() == []  # once each
+    assert set(store.notifications_on_screen()) == {ids["untouched"], ids["renamed"]}
+
+    # the moved reminder still rings at its new time, and can be withdrawn again
+    _list_id, again = store.due_reminders(NOW + timedelta(minutes=61))[0]
+    assert again.id == ids["moved"]
+    store.mark_notified(again)
+    assert store.take_outdated_notifications() == []
+    engine.update_task(ids["moved"], {"status": "completed"})
+    assert store.take_outdated_notifications() == [ids["moved"]]
+
+
+def test_outdated_notification_is_found_after_a_restart(tmp_path):
+    server = FakeTodoServer()
+    list_id = server.add_list("Tasks")
+    fired = format_graph_datetime(NOW - timedelta(minutes=5))
+    task_id = server.seed_task(list_id, title="ring", isReminderOn=True, reminderDateTime=fired)
+    store = Store(tmp_path / "ticked.db")
+    SyncEngine(store, server).sync()
+    store.mark_notified(store.due_reminders(NOW)[0][1])
+    store.close()
+    server.update_task_raw(list_id, task_id, {"status": "completed"})
+    reopened = Store(tmp_path / "ticked.db")
+    SyncEngine(reopened, server).sync()
+    assert reopened.take_outdated_notifications() == [task_id]
+
+
 def test_smart_views_and_search(env):
     server, store, engine, list_id = env
     server.seed_task(list_id, title="Acheter du café", importance="high")
