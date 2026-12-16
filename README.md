@@ -30,6 +30,7 @@ Ticked is an independent project. It is not affiliated with, endorsed by or spon
 - Due date shortcuts: end of the day, of the week, of the weekend, of next week, of the month.
 - **Reminders as desktop notifications** with *Done*, *In 10 minutes* and *In 1 hour* buttons, an optional alarm
   sound, and a status icon next to the clock (with the AppIndicator extension) that shows what rang and today's tasks.
+  A task completed on your phone takes its notification away here at the next sync.
 - Reminder shortcuts that follow the time of day (this evening becomes tomorrow evening once it has passed),
   with configurable times and your own shortcuts.
 - **Offline first**: every change is applied at once and sent when the network is back; changes Microsoft refuses

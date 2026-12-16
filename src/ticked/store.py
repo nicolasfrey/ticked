@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS notified(
     reminder TEXT NOT NULL,
     PRIMARY KEY(task_id, reminder)
 );
+CREATE TABLE IF NOT EXISTS on_screen(
+    task_id TEXT PRIMARY KEY,
+    reminder TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outbox(
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     op TEXT NOT NULL,
@@ -125,7 +129,7 @@ class Store:
     def reset(self) -> None:
         """Forget everything (sign-out): tasks, lists, pending changes, notified reminders."""
         with self.transaction() as db:
-            for table in ("outbox", "notified", "tasks", "lists"):
+            for table in ("outbox", "notified", "on_screen", "tasks", "lists"):
                 db.execute(f"DELETE FROM {table}")
         with self._lock:
             self._db.execute("VACUUM")  # really drop the old pages from the file
@@ -342,11 +346,28 @@ class Store:
         return fired
 
     def mark_notified(self, task: Task) -> None:
+        stamp = _iso({"dateTime": task.reminder.astimezone(UTC).isoformat()[:19], "timeZone": "UTC"})
         with self.transaction() as db:
-            db.execute(
-                "INSERT OR IGNORE INTO notified(task_id, reminder) VALUES(?, ?)",
-                (task.id, _iso({"dateTime": task.reminder.astimezone(UTC).isoformat()[:19], "timeZone": "UTC"})),
-            )
+            db.execute("INSERT OR IGNORE INTO notified(task_id, reminder) VALUES(?, ?)", (task.id, stamp))
+            db.execute("INSERT OR REPLACE INTO on_screen(task_id, reminder) VALUES(?, ?)", (task.id, stamp))
+
+    def take_outdated_notifications(self) -> list[str]:
+        """Tasks whose notification no longer makes sense: since it rang, the task was completed or deleted, or its
+        reminder moved or removed, here or on another device. Kept on disk: notifications outlive the app.
+        Each one is returned once."""
+        with self.transaction() as db:
+            rows = db.execute(
+                """SELECT s.task_id FROM on_screen s
+                   WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = s.task_id AND t.status != 'completed'
+                                     AND t.reminder_on = 1 AND t.reminder = s.reminder)"""
+            ).fetchall()
+            outdated = [row["task_id"] for row in rows]
+            db.executemany("DELETE FROM on_screen WHERE task_id = ?", [(task_id,) for task_id in outdated])
+        return outdated
+
+    def notifications_on_screen(self) -> list[str]:
+        with self._lock:
+            return [row["task_id"] for row in self._db.execute("SELECT task_id FROM on_screen")]
 
     def fired_today(self, now: datetime, zone: ZoneInfo) -> list[Task]:
         """Not completed, reminder already past today: what the tray icon flags."""
