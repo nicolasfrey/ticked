@@ -69,6 +69,8 @@ class ReminderWatcher:
         prefs = settings.load()
         rang = False
         for session in list(self._sessions()):
+            for task_id in session.store.take_outdated_notifications():  # done on the phone, for instance
+                self.withdraw(session.key, task_id)
             for list_id, task in session.store.due_reminders(now):
                 if prefs.get("notifications", True):
                     self._notify(session, list_id, task, prefs)
@@ -105,6 +107,11 @@ class ReminderWatcher:
         self._publish()
 
     def forget_account(self, account_key: str) -> None:
+        """Signing out: its notifications go too. Call while the account's session is still there."""
+        for session in self._sessions():
+            if session.key == account_key:
+                for task_id in session.store.notifications_on_screen():
+                    self.withdraw(account_key, task_id)
         self._unseen = [item for item in self._unseen if item[0] != account_key]
         self._publish()
 
