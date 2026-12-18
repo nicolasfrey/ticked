@@ -52,7 +52,7 @@ class ReminderWatcher:
         self.zone = zone
         self._on_state = on_state
         self._source = 0
-        self._unseen: list[tuple[str, str]] = []  # (account key, task id)
+        self._unseen: list[tuple[str, str, datetime | None]] = []  # (account key, task id, reminder that rang)
 
     def start(self) -> None:
         if not self._source:
@@ -75,8 +75,8 @@ class ReminderWatcher:
                 if prefs.get("notifications", True):
                     self._notify(session, list_id, task, prefs)
                     rang = True
-                    if (session.key, task.id) not in self._unseen:
-                        self._unseen.append((session.key, task.id))
+                    if (session.key, task.id, task.reminder) not in self._unseen:
+                        self._unseen.append((session.key, task.id, task.reminder))
                 session.store.mark_notified(task)
         if rang and prefs.get("reminder_sound", True):
             sounds.play(prefs.get("reminder_sound_name", sounds.DEFAULT_SOUND), prefs.get("reminder_sound_file", ""))
@@ -86,16 +86,16 @@ class ReminderWatcher:
     def ringing(self) -> list[Ringing]:
         sessions = {session.key: session for session in self._sessions()}
         result = []
-        for key, task_id in self._unseen:
+        for key, task_id, rang in self._unseen:
             session = sessions.get(key)
             task = session.tasks.task(task_id) if session else None
-            if task is not None and not task.done:
+            if task is not None and task.still_ringing(rang):  # done, moved or next occurrence: no longer ringing
                 result.append(Ringing(key, task))
         return result
 
     def _publish(self) -> None:
         ringing = self.ringing()
-        self._unseen = [(item.account_key, item.task.id) for item in ringing]
+        self._unseen = [(item.account_key, item.task.id, item.task.reminder) for item in ringing]
         self._on_state(ringing)
 
     def acknowledge(self, account_key: str | None = None, task_id: str | None = None) -> None:
@@ -103,7 +103,7 @@ class ReminderWatcher:
         if account_key is None:
             self._unseen = []
         else:
-            self._unseen = [item for item in self._unseen if item != (account_key, task_id)]
+            self._unseen = [item for item in self._unseen if item[:2] != (account_key, task_id)]
         self._publish()
 
     def forget_account(self, account_key: str) -> None:
