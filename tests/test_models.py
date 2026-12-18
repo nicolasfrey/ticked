@@ -187,3 +187,14 @@ def test_old_coche_dirs_are_taken_over_once(tmp_path, monkeypatch):
     import stat
 
     assert stat.S_IMODE(os.stat(paths.data).st_mode) == 0o700
+
+
+def test_a_rung_reminder_stops_ringing_once_completed_moved_or_removed():
+    rang = datetime(2026, 12, 18, 8, 0, tzinfo=UTC)
+    task = Task(id="t", title="Robot", reminder=rang, reminder_on=True)
+    assert task.still_ringing(rang)
+    # a recurring task completed on the phone: same id, open, reminder on the next occurrence
+    next_one = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
+    assert not Task(id="t", title="Robot", reminder=next_one, reminder_on=True).still_ringing(rang)
+    assert not Task(id="t", title="Robot", status="completed", reminder=rang, reminder_on=True).still_ringing(rang)
+    assert not Task(id="t", title="Robot", reminder=rang, reminder_on=False).still_ringing(rang)
