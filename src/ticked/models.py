@@ -123,6 +123,11 @@ class Task:
     def done(self) -> bool:
         return self.status == "completed"
 
+    def still_ringing(self, rang: datetime | None) -> bool:
+        """The reminder that rang at ``rang`` still stands. A recurring task completed elsewhere keeps its id but
+        moves to the next occurrence, open, with a later reminder: that one has not rung (18/12/2026)."""
+        return not self.done and self.reminder_on and self.reminder is not None and self.reminder == rang
+
     @classmethod
     def from_graph(cls, data: dict[str, Any]) -> Task:
         body = data.get("body") or {}
